@@ -246,7 +246,7 @@ void Model::setNormalMatrix(){
     }
 }
 
-Material Model::getMaterial() const{
+Material_model Model::getMaterial() const{
     return material;
 }
 

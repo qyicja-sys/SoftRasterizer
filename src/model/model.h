@@ -5,13 +5,15 @@
 #include <array>
 #include <cmath>
 #include "vec/Vec.h"
+#include "material/material.h"
 
-struct Material {
+struct Material_model {
     //RGB 三个颜色通道可以拥有不同的反射系数
     Vec3 Ka;       // 环境光反射系数
     Vec3 Kd;       // 漫反射系数
     Vec3 Ks;       // 镜面反射系数
     double Ns;      // 高光指数
+    Material material;
 };
 
 struct Light {
@@ -49,7 +51,7 @@ class Model{
     mat<4,4,double> modelMatrix;
     mat<3,3,double> normalMatrix;
 
-    Material material;
+    Material_model material;
     Light light;
 
     public:
@@ -85,7 +87,7 @@ class Model{
         void setNormalMatrix();
 
         // ---- 材质 ----
-        Material getMaterial() const;// 获取材质
+        Material_model getMaterial() const;// 获取材质
         void setMaterial(Vec3 Ka, Vec3 Kd, Vec3 Ks, double Ns);// 设置材质
 
         // ---- 光源 ----

@@ -66,7 +66,7 @@ struct phongShader : IShader {
         normalVec = normalMatrix * normalVec;
         normalVec = normalize(normalVec);
 
-        Material material = model.getMaterial();
+        Material_model material = model.getMaterial();
         Light light = model.getLight();
 
         // 全部用局部变量，避免并行光栅化时多线程   写同一份 shader 成员（数据竞争）
