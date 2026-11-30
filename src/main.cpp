@@ -102,7 +102,7 @@ struct phongShader : IShader {
 
 void Generate_LightAndMaterial(Model& model){
     model.setMaterial(Vec3(0.15, 0.15, 0.15), Vec3(0.8,  0.8,  0.8), Vec3(0.5,  0.5,  0.5), 32.0);
-    model.setLight(Vec3(0, 1, 2), Vec3(0.15, 0.15, 0.15), Vec3(1.0, 1.0, 1.0), Vec3(1.0, 1.0, 1.0));
+    model.setLight(Vec3(0, 1, 2), Vec3(0.4, 0.4, 0.4), Vec3(1.0, 1.0, 1.0), Vec3(1.0, 1.0, 1.0));
 }
 
 int main(int argc, char** argv){
@@ -110,6 +110,7 @@ int main(int argc, char** argv){
     // 填满整张图，所以不需要手动刷黑背景，画上去的线会覆盖对应像素。
     TGAImage framebuffer(width, height, TGAImage::RGB);
     TGAImage zMap(width, height, TGAImage::GRAYSCALE);
+    framebuffer.clear(white);
 
     zBuffer.clear();
     zBuffer.setNearPlane(std::numeric_limits< float >:: max ());
