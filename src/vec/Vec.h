@@ -216,3 +216,17 @@ inline Vec4 operator*(const mat<4,4>& m, const Vec4& v) {
                 m(2,0)*v.x + m(2,1)*v.y + m(2,2)*v.z + m(2,3)*v.w,
                 m(3,0)*v.x + m(3,1)*v.y + m(3,2)*v.z + m(3,3)*v.w);
 }
+
+// mat 按列取向量：m[num] 返回第 num 列
+// 定义必须放在 Vec3/Vec4 之后，因为返回类型需要完整定义
+template <std::size_t R, std::size_t C, typename T>
+typename mat<R, C, T>::column_type mat<R, C, T>::operator[](std::size_t num) const {
+    if constexpr (R == 2) {
+        return Vec2((*this)(0, num), (*this)(1, num));
+    } else if constexpr (R == 3) {
+        return Vec3((*this)(0, num), (*this)(1, num), (*this)(2, num));
+    } else {
+        static_assert(R == 4, "operator[] 仅支持 2 行、3 行或 4 行矩阵");
+        return Vec4((*this)(0, num), (*this)(1, num), (*this)(2, num), (*this)(3, num));
+    }
+}
