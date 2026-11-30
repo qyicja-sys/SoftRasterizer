@@ -17,7 +17,9 @@ Vertex Tinterpolate(Vertex S, Vertex E ,float DS,float DE){
     Vec3 normal = (1-t)*S.normal+t*E.normal;
     Vec2 textureUV = (1-t)*S.textureUV+t*E.textureUV;
     Vec3 worldPos = S.worldPos + (E.worldPos - S.worldPos) * t;
-    Vertex result = {position, normal, textureUV, worldPos};
+    // normalPos 也必须插值，否则裁剪产生的新顶点法线为 0，光照归一化后得到 NaN
+    Vec3 normalPos = S.normalPos * (1 - t) + E.normalPos * t;
+    Vertex result = {position, normal, textureUV, worldPos, normalPos};
     return result;
 }
 

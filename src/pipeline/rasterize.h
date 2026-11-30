@@ -49,7 +49,7 @@ class rasterize{
         //获取modelView矩阵
         mat<4,4,double> getModelViewMatrix() const;
 
-        void rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, Texture& texture, TGAImage& framebuffer);
+        void rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, Texture& texture, Texture& normalMap, TGAImage& framebuffer);
         void rasterize_updateZBuffer(ZBuffer& zBuffer);
         void rasterize_updatePerspective();
 

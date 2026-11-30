@@ -124,7 +124,7 @@ mat<4,4,double> rasterize::getModelViewMatrix() const{
 }
 
 
-void rasterize::rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, Texture& texture, TGAImage& framebuffer){
+void rasterize::rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, Texture& texture, Texture& normalMap, TGAImage& framebuffer){
     // TODO: 实现颜色映射
     // mat<4,4,double> modelView = TGAmodelView.getModelViewMatrix();
     // mat<4,4,double> perspective = TGAperspective.getPerspectiveMatrix();
@@ -134,7 +134,7 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, 
     Vec3 frag_w[clip.size()];
     for (int i = 0; i < clip.size(); i++){
         frag_p[i] = clip[i].position;
-        frag_n[i] = clip[i].normal;
+        frag_n[i] = clip[i].normalPos;
         frag_w[i] = clip[i].worldPos;
     }
     
@@ -153,6 +153,9 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, 
     std::swap(w[1], w[2]);
     std:: swap (frag_n[ 1 ], frag_n[ 2 ]);
     std:: swap (frag_w[ 1 ], frag_w[ 2 ]);
+    // UV 也要跟着换，保证插值权重与顶点属性一一对应
+    Vec2 frag_uv[3] = {clip[0].textureUV, clip[1].textureUV, clip[2].textureUV};
+    std::swap(frag_uv[1], frag_uv[2]);
 
     auto [bbminx,bbmaxx] = std::minmax({screen[0].x, screen[1].x, screen[2].x}); // 三角形的包围盒
     auto [bbminy,bbmaxy] = std::minmax({screen[0].y, screen[1].y, screen[2].y}); // 由左上角和右下角定义
@@ -201,15 +204,18 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, 
             Vec3 Np = normalize ((alpha * frag_n[ 0 ] / w[ 0 ]
                                 + beta  * frag_n[ 1 ] / w[ 1 ]
                                 + gamma * frag_n[ 2 ] / w[ 2 ]) / invW);
+            // 纹理坐标也顺便做透视校正（顶点顺序与上面 frag_uv 的交换保持一致）
+            Vec2 fragTextureUV = (alpha * frag_uv[0] / w[0]
+                                + beta  * frag_uv[1] / w[1]
+                                + gamma * frag_uv[2] / w[2]) / invW;
+
+            // 用法线贴图计算扰动后的世界空间法线，颜色贴图仅用于取色
+            Vec3 fragNormal = normalMap.calculateNormal(clip, Np, fragTextureUV);
             
-            // 纹理坐标也顺便做透视校正
-            Vec2 fragTextureUV = (alpha * clip[0].textureUV / w[0 ]
-                                + beta  * clip[1].textureUV / w[1 ]
-                                + gamma * clip[2].textureUV / w[2 ]) / invW;
-            
+            //TGAColor fragColor = texture.sample(fragTextureUV);
             TGAColor fragColor = texture.sample(fragTextureUV);
 
-            Vec3 lightColor = shader. calculateLight (TGAcamera, Np, fragWorld);
+            Vec3 lightColor = shader. calculateLight (TGAcamera, fragNormal, fragWorld);
             // 逐通道乘光照颜色，并裁剪到 [0,255]（bgra: 0=B, 1=G, 2=R）
             auto toByte = [](double v){ return static_cast<unsigned char>(std::clamp(v, 0.0, 255.0)); };
             TGAColor finalColor = {

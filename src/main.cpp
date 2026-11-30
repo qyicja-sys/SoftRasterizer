@@ -135,9 +135,11 @@ int main(int argc, char** argv){
     // VSCode 的 launch.json 把 cwd 设为项目根目录，所以能找到 obj/；
     // 如果直接在 build/bin 目录下启动 exe，会因找不到文件而加载失败。
     Model newModel;
-    Texture newTexture;
+    Texture diffuseTexture;
+    Texture normalTexture;
     bool flag = newModel.load("obj/african_head.obj");
-    newTexture.load("obj/african_head/african_head_nm.tga");
+    diffuseTexture.load("obj/african_head/african_head_diffuse.tga");
+    normalTexture.load("obj/african_head/african_head_nm.tga");
     Generate_LightAndMaterial(newModel);
     
     if(flag){
@@ -186,8 +188,12 @@ int main(int argc, char** argv){
                 int index1 = modelFace.at(j);// 模型空间中的 3D 顶点
                 int index2 = modelNormalFace.at(j);// 模型空间中的 3D 法线
                 int index3 = modelTexFace.at(j);// 模型空间中的 3D 纹理坐标
+
+                // 转换为世界坐标
                 Vec3 world = (newModel. getModelMatrix () * newModel. vertV (index1). toVec4 ()). toVec3 ();
-                Vertex v = {shader. vertex (index1), newModel. vertN (index2), newModel. vertT (index3), world};
+                Vec3 normal = (newModel. getNormalMatrix () * newModel. vertN (index2));
+
+                Vertex v = {shader. vertex (index1), newModel. vertN (index2), newModel. vertT (index3), world, normal};
                 clip.push_back(v);
             }
             clipper clipPolygon;
@@ -198,7 +204,7 @@ int main(int argc, char** argv){
             // 画三角形的三条边：0-1、0-2、1-2，首尾相连正好闭合。
             for(int i=0;i<ready_rasterize_face.size();i++){
                 //shader.color = { std::rand()%255, std::rand()%255, std::rand()%255, 255 };
-                TGArasterize.rasterize_colorMap(ready_rasterize_face[i], shader, newTexture, framebuffer);
+                TGArasterize.rasterize_colorMap(ready_rasterize_face[i], shader, diffuseTexture, normalTexture, framebuffer);
                 //TGArasterize.rasterize_depthMap(ready_rasterize_face[i], shader, zMap);
             }
         }
