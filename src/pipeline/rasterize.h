@@ -12,13 +12,7 @@
 #include "camera/camera.h"
 #include "vertex/vertex.h"
 #include "texture/Texture.h"
-
-
-
-struct IShader {
-    virtual std::pair<bool,TGAColor> fragment(const Vec3 bar) const = 0;
-    virtual Vec3 calculateLight(camera& camera, Vec3 normalVec, Vec3 fragmentVec) = 0;
-};
+#include "shader/shader.h"
 
 class rasterize{
     private:

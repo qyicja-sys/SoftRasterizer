@@ -16,6 +16,8 @@
 #include "pipeline/rasterize.h"
 #include "vertex/vertex.h"
 #include "texture/Texture.h"
+#include "shader/shader.h"
+#include "shader/phongShader.h"
 
 
 
@@ -33,72 +35,6 @@ constexpr int width  = 1024;
 constexpr int height = 1024;
 ZBuffer zBuffer(width, height);
 rasterize TGArasterize;
-
-struct randomShader : IShader {
-    const Model &model;
-    const mat< 3 , 3 , double > normalMatrix;
-    TGAColor color = {};
-    Vec3 tri[3];
-
-    randomShader(const Model &model) 
-        : model (model), normalMatrix (model. getNormalMatrix ()) {}
-
-    virtual Vec4 vertex(const int vert) const {
-        Vec3 v = model.vertV(vert);
-        Vec4 v4 = v.toVec4();
-        return TGArasterize.rasterizeGetClipVec(v4);
-        //return v4;
-    }
-    
-    virtual std::pair<bool,TGAColor> fragment(const Vec3 bar) const {
-        return {false, color};                                    // 暂时处理
-    }
-};
-
-struct phongShader : IShader {
-    const Model &model;
-    mat<3,3,double> normalMatrix = model.getNormalMatrix();
-    TGAColor color = {};
-
-    phongShader(const Model &model) : model(model) {}
-
-    virtual Vec3 calculateLight(camera& camera, Vec3 normalVec, Vec3 fragmentVec){
-        normalVec = normalMatrix * normalVec;
-        normalVec = normalize(normalVec);
-
-        Material_model material = model.getMaterial();
-        Light light = model.getLight();
-
-        // 全部用局部变量，避免并行光栅化时多线程   写同一份 shader 成员（数据竞争）
-        Vec3 Ambient = material.Ka.mul(light.ambient);
-
-        Vec3 LightVec = normalize(light.position - fragmentVec);
-        double diffuseFactor = std::max(0.0, normalVec*LightVec);
-        Vec3 Diffuse = material.Kd.mul(light.diffuse) * diffuseFactor;
-
-        // 只有光照正面（N·L > 0）时反射才有意义，否则跳过镜面项避免背面假高光
-        Vec3 Specular(0, 0, 0);
-        if (diffuseFactor > 0.0) {
-            Vec3 ReflectVec = 2*normalVec*diffuseFactor - LightVec;
-            Vec3 ViewVec = normalize(camera.getPosition() - fragmentVec);
-            Specular = material.Ks.mul(light.specular)
-                     * pow(std::max(0.0, ReflectVec*ViewVec), material.Ns);
-        }
-        return Ambient + Diffuse + Specular;
-    }
-
-    virtual Vec4 vertex(const int vert) const {
-        Vec3 v = model.vertV(vert);
-        Vec4 v4 = v.toVec4();
-        return TGArasterize.rasterizeGetClipVec(v4);
-        //return v4;
-    }
-    
-    virtual std::pair<bool,TGAColor> fragment(const Vec3 bar) const {
-        return {false, color};                                    // 暂时处理
-    }
-    
-};
 
 void Generate_LightAndMaterial(Model& model){
     model.setMaterial(Vec3(0.15, 0.15, 0.15), Vec3(0.8,  0.8,  0.8), Vec3(0.5,  0.5,  0.5), 32.0);
@@ -141,9 +77,10 @@ int main(int argc, char** argv){
     bool flag = newModel.load("obj/african_head.obj");
     diffuseTexture.load("obj/african_head/african_head_diffuse.tga");
     normalTexture.load("obj/african_head/african_head_nm.tga");
-    Generate_LightAndMaterial(newModel);
+    
     
     if(flag){
+        Generate_LightAndMaterial(newModel);
         // 只看数量不够——如果某个字段读错位，数量仍然可能对，但坐标会整体错掉。
         Vec3 firstVect = newModel.vertV(0);
         std::cout << "第一个顶点：" << firstVect.x << " " << firstVect.y <<  " " << firstVect.z << std::endl;
@@ -194,7 +131,7 @@ int main(int argc, char** argv){
                 Vec3 world = (newModel. getModelMatrix () * newModel. vertV (index1). toVec4 ()). toVec3 ();
                 Vec3 normal = (newModel. getNormalMatrix () * newModel. vertN (index2));
 
-                Vertex v = {shader. vertex (index1), newModel. vertN (index2), newModel. vertT (index3), world, normal};
+                Vertex v = {shader. vertex (index1, TGArasterize), newModel. vertN (index2), newModel. vertT (index3), world, normal};
                 clip.push_back(v);
             }
             clipper clipPolygon;
