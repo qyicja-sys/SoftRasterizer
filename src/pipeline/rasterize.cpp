@@ -125,9 +125,9 @@ mat<4,4,double> rasterize::getModelViewMatrix() const{
 
 
 void rasterize::rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, Texture& texture, Texture& normalMap, TGAImage& framebuffer){
-    // TODO: 实现颜色映射
-    // mat<4,4,double> modelView = TGAmodelView.getModelViewMatrix();
-    // mat<4,4,double> perspective = TGAperspective.getPerspectiveMatrix();
+    mat<4,4,double> recoveryMatrix = TGAviewPort.getViewPortMatrix()*TGAperspective.getPerspectiveMatrix()*TGAmodelView.getModelViewMatrix();
+    recoveryMatrix = recoveryMatrix.inverse();
+    
     mat<4,4,double> viewPort = TGAviewPort.getViewPortMatrix();
     Vec4 frag_p[clip.size()];
     Vec3 frag_n[clip.size()];
