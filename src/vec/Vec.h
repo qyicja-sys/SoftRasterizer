@@ -14,7 +14,12 @@ struct Vec2{
     double x;
     double y;
 
+    Vec2() : x(0), y(0) {}
     Vec2(double x,double y) : x(x), y(y) {}
+
+    // 下标访问：供通用「矩阵 × 向量」按分量读写
+    double& operator[](std::size_t i)       { return i == 0 ? x : y; }
+    double  operator[](std::size_t i) const { return i == 0 ? x : y; }
 
     // 向量的加减法
     Vec2 operator+(const Vec2& other) const {
@@ -47,11 +52,8 @@ inline Vec2 operator*(double s, const Vec2& v) {
     return v * s;
 }
 
-// 前置声明：Vec3 的旋转函数里要用到 mat * Vec3，运算符必须在结构体定义之前可见
-struct Vec3;
 // 前置声明：Vec3::toVec4() 返回 Vec4，定义放在 Vec4 之后
 struct Vec4;
-inline Vec3 operator*(const mat<3,3>& m, const Vec3& v);
 
 // 模型空间中的三维点：x、y、z 对应 OBJ 文件 v 行的三个数。
 // 本轮只做线框，z 暂时不参与绘制，但先原样保留，后面做深度测试要用。
@@ -62,6 +64,11 @@ struct Vec3{
 
     Vec3() : x(0), y(0), z(0) {}
     Vec3(double x,double y, double z) : x(x), y(y), z(z) {}
+
+    // 下标访问：供通用「矩阵 × 向量」按分量读写
+    double& operator[](std::size_t i)       { return i == 0 ? x : (i == 1 ? y : z); }
+    double  operator[](std::size_t i) const { return i == 0 ? x : (i == 1 ? y : z); }
+
     // 向量的加减法
     Vec3 operator+(const Vec3& other) const {
         return Vec3(x + other.x, y + other.y, z + other.z);
@@ -98,11 +105,33 @@ struct Vec3{
     Vec4 toVec4() const;
 };
 
-// 三阶矩阵乘向量（放在 Vec3 定义之后，避免 matrix.h 反向包含 Vec.h）
-inline Vec3 operator*(const mat<3,3>& m, const Vec3& v) {
-    return Vec3(m(0,0)*v.x + m(0,1)*v.y + m(0,2)*v.z,
-                m(1,0)*v.x + m(1,1)*v.y + m(1,2)*v.z,
-                m(2,0)*v.x + m(2,1)*v.y + m(2,2)*v.z);
+// 向量维度 traits：检查「矩阵 × 向量」时向量维度是否等于矩阵列数
+template <typename V> struct vec_dim;
+template <> struct vec_dim<Vec2> { static constexpr std::size_t value = 2; };
+template <> struct vec_dim<Vec3> { static constexpr std::size_t value = 3; };
+template <> struct vec_dim<Vec4> { static constexpr std::size_t value = 4; };  // Vec4 前置声明已足够
+
+// 按维度选择向量类型：矩阵 R 行对应结果向量维度 R
+template <std::size_t N> struct vec_of;
+template <> struct vec_of<2> { using type = Vec2; };
+template <> struct vec_of<3> { using type = Vec3; };
+template <> struct vec_of<4> { using type = Vec4; };
+
+// 通用「矩阵 × 列向量」：mat<R,C> × 维度为 C 的向量，得到维度为 R 的向量
+// 覆盖 3x3/4x4 方阵以及 mat<4,3> × Vec3 这类非方阵情形
+template <std::size_t R, std::size_t C, typename T, typename V>
+typename vec_of<R>::type operator*(const mat<R, C, T>& m, const V& v) {
+    static_assert(vec_dim<V>::value == C, "向量维度必须等于矩阵的列数");
+
+    typename vec_of<R>::type result{};
+    for (std::size_t r = 0; r < R; ++r) {
+        double sum = 0.0;
+        for (std::size_t c = 0; c < C; ++c) {
+            sum += m(r, c) * v[c];
+        }
+        result[r] = sum;
+    }
+    return result;
 }
 
 // 常量乘向量：成员 operator* 只支持 "向量 * 常量"，常量写在左侧需要这个自由函数
@@ -147,6 +176,11 @@ struct Vec4{
     Vec4() : x(0), y(0), z(0), w(0) {}
 
     Vec4(double x,double y, double z, double w) : x(x), y(y), z(z), w(w) {}
+
+    // 下标访问：供通用「矩阵 × 向量」按分量读写
+    double& operator[](std::size_t i)       { return i == 0 ? x : (i == 1 ? y : (i == 2 ? z : w)); }
+    double  operator[](std::size_t i) const { return i == 0 ? x : (i == 1 ? y : (i == 2 ? z : w)); }
+
     // 向量的加减法
     Vec4 operator+(const Vec4& other) const {
         return Vec4(x + other.x, y + other.y, z + other.z, w + other.w);
@@ -207,14 +241,6 @@ inline Vec3 Vec4::toVec3() const {
 //vec3 转 vec4：齐次坐标 w 补 1
 inline Vec4 Vec3::toVec4() const {
     return Vec4(x, y, z, 1);
-}
-
-//四阶矩阵乘向量
-inline Vec4 operator*(const mat<4,4>& m, const Vec4& v) {
-    return Vec4(m(0,0)*v.x + m(0,1)*v.y + m(0,2)*v.z + m(0,3)*v.w,
-                m(1,0)*v.x + m(1,1)*v.y + m(1,2)*v.z + m(1,3)*v.w,
-                m(2,0)*v.x + m(2,1)*v.y + m(2,2)*v.z + m(2,3)*v.w,
-                m(3,0)*v.x + m(3,1)*v.y + m(3,2)*v.z + m(3,3)*v.w);
 }
 
 // mat 按列取向量：m[num] 返回第 num 列
