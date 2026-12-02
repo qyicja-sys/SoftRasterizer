@@ -3,19 +3,20 @@
 #include "zbuffer/zbuffer.h"
 #include "vec/vec.h"
 
-ZBuffer& IShader::getShadowMap() {
-    return shadowMap;
+
+
+void IShader::setRecoveryMatrix(const mat<4, 4, double>& recoveryMatrix) {
+    this->recoveryMatrix = recoveryMatrix;
 }
 
-void IShader::setBias(double bias) {
-    this->bias = bias;
+mat<4, 4, double> IShader::getRecoveryMatrix() const {
+    return recoveryMatrix;
 }
 
-Vec4 IShader::fragToLightSpace(const Vec4& fragPos, mat<4, 4, double> recoveryMatrix) const {
-    return recoveryMatrix*fragPos;
+void IShader::setLight(const Light& light) {
+    this->light = light;
 }
 
-bool IShader::isInShadow(const Vec4& fragPos) const {
-    Vec4 lightPos = fragToLightSpace(fragPos, lightSpaceMatrix);
-    ;
+Light& IShader::getLight() {
+    return light;
 }
