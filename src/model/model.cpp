@@ -260,6 +260,10 @@ Light Model::getLight() const{
 }
 
 void Model::setLight(Vec3 position, Vec3 ambient, Vec3 diffuse, Vec3 specular){
-    light = {position, ambient, diffuse, specular};
-    this->light = light;
+    // light.h 的 Light 还包含 direction/intensity/modelMatrix，
+    // 聚合初始化 {position, ambient, ...} 会把 ambient 错位赋给 direction，改为逐字段赋值
+    light.position = position;
+    light.ambient  = ambient;
+    light.diffuse  = diffuse;
+    light.specular = specular;
 }

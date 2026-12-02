@@ -6,6 +6,7 @@
 #include <cmath>
 #include "vec/Vec.h"
 #include "material/material.h"
+#include "light/light.h"
 
 struct Material_model {
     //RGB 三个颜色通道可以拥有不同的反射系数
@@ -14,13 +15,6 @@ struct Material_model {
     Vec3 Ks;       // 镜面反射系数
     double Ns;      // 高光指数
     Material material;
-};
-
-struct Light {
-    Vec3 position;       // 光源位置
-    Vec3 ambient;        // 环境光强度
-    Vec3 diffuse;        // 漫反射光强度
-    Vec3 specular;       // 镜面反射光强度
 };
 
 // 完成“模型空间 -> 屏幕空间”映射后的顶点。
