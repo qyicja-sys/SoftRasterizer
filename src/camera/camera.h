@@ -19,6 +19,7 @@ class camera{
         
     public:
         camera(float focalLength, int width, int height);
+        camera(Vec3 position, Vec3 center, Vec3 up, Vec3 rotation);
         camera();
         ~camera();
 

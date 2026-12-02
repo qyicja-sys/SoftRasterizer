@@ -10,6 +10,7 @@ class modelView{
     public:
         modelView() : modelViewMatrix() {}
         void lookat(const camera& cam, Model& model);
+        void lookat(const camera& cam);
         mat<4,4,double> getModelViewMatrix() const;
 };
 
