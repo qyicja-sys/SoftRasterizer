@@ -229,6 +229,11 @@ struct Vec4{
         return Vec2(x, y);
     }
 
+    //齐次坐标透视除法：xyz 各分量除以 w，得到 Vec3
+    Vec3 xyz() const {
+        return Vec3(x / w, y / w, z / w);
+    }
+
     //vec4转vec3（定义见文件末尾）
     Vec3 toVec3() const;
 };
