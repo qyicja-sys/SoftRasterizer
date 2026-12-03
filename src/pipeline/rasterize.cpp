@@ -82,7 +82,7 @@ void rasterize::rasterizeInit(camera& camera, int width, int height){
     TGAviewPort.setViewPort();
 }
 
-void rasterize::rasterizeSet(camera& camera, modelView modelView, perspective perspective, clipper clipper, viewPort viewPort, ZBuffer zBuffer, Model& model){
+void rasterize::rasterizeSet(camera& camera, modelView modelView, perspective perspective, clipper clipper, viewPort viewPort, ZBuffer zBuffer, Model& model, Light& light){
     this->TGAcamera = camera;
     this->TGAmodelView = modelView;
     this->TGAperspective = perspective;
@@ -90,6 +90,7 @@ void rasterize::rasterizeSet(camera& camera, modelView modelView, perspective pe
     this->TGAviewPort = viewPort;
     this->zBuffer = zBuffer;
     this->m = model;
+    this->light = light;
 }
 
 void rasterize::rasterizeSetZbuffer(ZBuffer zBuffer){
@@ -98,6 +99,10 @@ void rasterize::rasterizeSetZbuffer(ZBuffer zBuffer){
 
 void rasterize::rasterizeSetModel(Model& model){
     this->m = model;
+}
+
+void rasterize::rasterizeSetLight(Light& light){
+    this->light = light;
 }
 
 void rasterize::rasterizeSetModelView(camera& camera, Model& model){
@@ -118,15 +123,103 @@ void rasterize::initModelView(camera& camera, Model& model){
     TGAmodelView.lookat(camera, model);
 }
 
+void rasterize::rasterizeSetShadowShader(ShadowShader& sShader){
+    this->sShader = sShader;
+}
+
+void rasterize::rasterizeSetPhongShader(phongShader& pShader){
+    this->pShader = pShader;
+}
+
+
+
 //获取modelView矩阵
 mat<4,4,double> rasterize::getModelViewMatrix() const{
     return TGAmodelView.getModelViewMatrix();
 }
 
 
-void rasterize::rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, Texture& texture, Texture& normalMap, TGAImage& framebuffer){
+// 光源视角光栅化一遍模型，只写深度，供主渲染判断阴影
+void rasterize::rasterize_shadowMap(Model& model){
+    ZBuffer& shadowMap = sShader.getShadowMap();
+    shadowMap.clear();
+
+    mat<4,4,double> lightSpace = light.getLightSpaceMatrix();
+    mat<4,4,double> modelMatrix = model.getModelMatrix();
+    int shadowWidth = shadowMap.getWidth();
+    int shadowHeight = shadowMap.getHeight();
+
+    for (int i = 0; i < model.nfaces_V(); i++){
+        const std::array<int,3> modelFace = model.faceVert(i);
+        Vec2 screen[3];
+        double ndcZ[3];
+        double invW[3];
+        bool behind = false;
+
+        for (int j = 0; j < 3; j++){
+            // 模型坐标 -> 世界坐标 -> 光源裁剪空间
+            Vec3 world = (modelMatrix * model.vertV(modelFace.at(j)).toVec4()).toVec3();
+            Vec4 lightClip = lightSpace * Vec4(world.x, world.y, world.z, 1.0);
+            if (lightClip.w <= 0){
+                behind = true;
+                break;
+            }
+            // Vec4::xyz() 内部已除以 w，得到 NDC
+            Vec3 ndc = lightClip.xyz();
+            // NDC -> shadow map 像素坐标，图像 y 向下需要翻转
+            screen[j] = Vec2((ndc.x+1)/2.0 * shadowWidth, (1-ndc.y)/2.0 * shadowHeight);
+            ndcZ[j] = ndc.z;
+            invW[j] = 1.0 / lightClip.w;
+        }
+        if (behind) continue;
+
+        double triangle_area = signed_triangle_area(screen[0].x, screen[0].y, screen[1].x, screen[1].y, screen[2].x, screen[2].y);
+        if (std::fabs(triangle_area) < 1e-6) continue;
+        // 统一绕向，保证三角形内部的重心坐标全部为正
+        if (triangle_area < 0){
+            std::swap(screen[1], screen[2]);
+            std::swap(ndcZ[1], ndcZ[2]);
+            std::swap(invW[1], invW[2]);
+            triangle_area = -triangle_area;
+        }
+
+        auto [bbminx,bbmaxx] = std::minmax({screen[0].x, screen[1].x, screen[2].x});
+        auto [bbminy,bbmaxy] = std::minmax({screen[0].y, screen[1].y, screen[2].y});
+        int minx = std::max(0, static_cast<int>(bbminx));
+        int maxx = std::min(shadowWidth - 1, static_cast<int>(bbmaxx));
+        int miny = std::max(0, static_cast<int>(bbminy));
+        int maxy = std::min(shadowHeight - 1, static_cast<int>(bbmaxy));
+
+        // 每个三角形都开并行区域会反复创建线程池，开销远大于光栅化本身，
+        // shadow map 整张图只需写一次深度，这里串行处理已经足够快
+        for (int x = minx; x <= maxx; x++){
+            for (int y = miny; y <= maxy; y++){
+                double alpha = signed_triangle_area(x, y, screen[1].x, screen[1].y, screen[2].x, screen[2].y) / triangle_area;
+                double beta  = signed_triangle_area(x, y, screen[2].x, screen[2].y, screen[0].x, screen[0].y) / triangle_area;
+                double gamma = signed_triangle_area(x, y, screen[0].x, screen[0].y, screen[1].x, screen[1].y) / triangle_area;
+                if (alpha < 0 || beta < 0 || gamma < 0) continue;
+
+                double sumInvW = alpha * invW[0] + beta * invW[1] + gamma * invW[2];
+                if (sumInvW <= 0) continue;
+                // 透视校正插值光源空间的 NDC z
+                double zNdc = (alpha * ndcZ[0] * invW[0]
+                             + beta  * ndcZ[1] * invW[1]
+                             + gamma * ndcZ[2] * invW[2]) / sumInvW;
+                unsigned char z = static_cast < unsigned char >(
+                    std:: clamp ((zNdc + 1.0 ) * 0.5 * 254.0 , 0.0 , 254.0 ));
+                shadowMap.testAndSet(x, y, z);
+            }
+        }
+    }
+}
+
+void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& material, TGAImage& framebuffer){
+    // 光源由 pipeline 统一持有，渲染前同步给 shader 供光照/阴影计算使用
+    pShader.setLight(light);
+    sShader.setLight(light);
     mat<4,4,double> recoveryMatrix = TGAviewPort.getViewPortMatrix()*TGAperspective.getPerspectiveMatrix()*TGAmodelView.getModelViewMatrix();
     recoveryMatrix = recoveryMatrix.inverse();
+    sShader.setRecoveryMatrix(recoveryMatrix);
     
     mat<4,4,double> viewPort = TGAviewPort.getViewPortMatrix();
     Vec4 frag_p[clip.size()];
@@ -192,7 +285,7 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, 
                 std:: clamp ((ndcZ + 1.0 ) * 0.5 * 254.0 , 0.0 , 254.0 ));
             if(!zBuffer.testAndSet(x, y, z)) continue;
 
-            auto [discard, color] = shader.fragment(bc);
+            auto [discard, color] = pShader.fragment(bc);
             if (discard) continue;
 
             // 透视校正插值：世界坐标
@@ -209,13 +302,17 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, IShader& shader, 
                                 + beta  * frag_uv[1] / w[1]
                                 + gamma * frag_uv[2] / w[2]) / invW;
 
+            Vec4 fragPos = {fragWorld.x, fragWorld.y, fragWorld.z, 1.0};
+            Vec4 fragToLight = sShader.fragToLightSpace(fragPos);
+            bool isShadow = sShader.isInShadow(fragToLight);
+            
             // 用法线贴图计算扰动后的世界空间法线，颜色贴图仅用于取色
-            Vec3 fragNormal = normalMap.calculateNormal(clip, Np, fragTextureUV);
+            Vec3 fragNormal = material.getNormalMap().calculateNormal(clip, Np, fragTextureUV);
             
             //TGAColor fragColor = texture.sample(fragTextureUV);
-            TGAColor fragColor = texture.sample(fragTextureUV);
+            TGAColor fragColor = material.getDiffuseMap().sample(fragTextureUV);
 
-            Vec3 lightColor = shader. calculateLight (TGAcamera, fragNormal, fragWorld);
+            Vec3 lightColor = pShader. calculateLight (TGAcamera, fragNormal, fragWorld, isShadow);
             // 逐通道乘光照颜色，并裁剪到 [0,255]（bgra: 0=B, 1=G, 2=R）
             auto toByte = [](double v){ return static_cast<unsigned char>(std::clamp(v, 0.0, 255.0)); };
             TGAColor finalColor = {
