@@ -40,7 +40,11 @@ add_executable(SoftRasterizer
     src/pipeline/clipper.cpp      # 视锥裁剪
     src/pipeline/rasterize.cpp    # 光栅化
     src/texture/Texture.cpp       # 纹理加载与采样
+    src/material/material.cpp     # 材质（贴图、反射系数）
+    src/light/light.cpp           # 光源实现（视图/投影矩阵）
+    src/shader/shader.cpp         # 着色器基类：光源、矩阵等共用实现
     src/shader/phongShader.cpp    # Phong 光照着色器
+    src/shader/shadowShader.cpp   # 阴影着色器
     # src/video/videoWriter.cpp  # 暂时不参与构建：GCC 8.1 + mingw-w64 的 <filesystem> 编译不过，
                                  # 且 main.cpp 目前未使用视频输出
 )
