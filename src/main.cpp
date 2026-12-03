@@ -18,6 +18,8 @@
 #include "texture/Texture.h"
 #include "shader/shader.h"
 #include "shader/phongShader.h"
+#include "shader/shadowShader.h"
+#include "light/light.h"
 
 
 
@@ -36,9 +38,50 @@ constexpr int height = 1024;
 ZBuffer zBuffer(width, height);
 rasterize TGArasterize;
 
-void Generate_LightAndMaterial(Model& model){
-    model.setMaterial(Vec3(0.15, 0.15, 0.15), Vec3(0.8,  0.8,  0.8), Vec3(0.5,  0.5,  0.5), 32.0);
-    model.setLight(Vec3(0, 1, 2), Vec3(0.4, 0.4, 0.4), Vec3(1.0, 1.0, 1.0), Vec3(1.0, 1.0, 1.0));
+void Generate_rasterize(Model& model, camera& newCamera){
+    Light light;
+    light.setLight(Vec3(0, 1, 2), Vec3(0.7, 0.7, 0.7), Vec3(1.0, 1.0, 1.0), Vec3(1.0, 1.0, 1.0));
+    light.setType("spot");          // 初始化光源投影矩阵，否则 lightSpaceMatrix 全为零
+    light.setTarget(Vec3(0, 0, 0)); // 光源朝向模型中心，避免默认方向偏离模型
+    light.initLightView();
+    TGArasterize.rasterizeSetLight(light);
+
+    // shader 构造时会拷贝 model 的法线矩阵，必须先更新模型矩阵和法线矩阵
+    Vec3 position = {0,0,0};
+    Vec3 rotation = {0,0,0};
+    Vec3 scale = {1,1,1};
+    model.setModelMatrix(position, rotation, scale);
+    model.setNormalMatrix();
+
+    ShadowShader shadowShader(model);
+    shadowShader.initShadowMap(width, height);
+    shadowShader.setBias(10.0);     // 抵消 8 位深度量化的自阴影
+    phongShader shader(model);
+    TGArasterize.rasterizeSetShadowShader(shadowShader);
+    TGArasterize.rasterizeSetPhongShader(shader);
+
+    
+    // 统计模型在相机空间的深度范围，用于把深度归一化到 [0,254]。
+    // 相机空间 z 本身只有 1.2~2.8 这种小范围，直接转 unsigned char 会被截断成 1/2，
+    // 深度图就只剩两三个灰度级，看起来“不对”。
+    TGArasterize.rasterizeSetModelView(newCamera, model);          // 让 newModelView 真正算出来
+
+    mat<4,4,double> mv = TGArasterize.getModelView().getModelViewMatrix();   // 提到循环外
+    for (int i = 0; i < model.nverts_V(); i++) {
+        float z = (mv * model.vertV(i).toVec4()).z;
+        if (z > 0) {
+            zBuffer.setNearPlane(std::min(zBuffer.getNearPlane(), z));
+            zBuffer.setFarPlane (std::max(zBuffer.getFarPlane(),  z));
+        }
+    }
+    TGArasterize.rasterizeSetZbuffer(zBuffer);
+    TGArasterize.rasterizeSetModel(model);
+    TGArasterize.rasterizeSetCamera(newCamera);
+    //TGArasterize.rasterizeSet(newModelView, newPerspective, newClipper, newViewport, zBuffer, newModel);  // zBuffer 此时已是有效值
+    TGArasterize.rasterizeInit(newCamera, width, height);
+
+    // 主渲染之前以光源视角渲染一遍模型，建立 shadow map
+    TGArasterize.rasterize_shadowMap(model);
 }
 
 int main(int argc, char** argv){
@@ -72,43 +115,24 @@ int main(int argc, char** argv){
     // VSCode 的 launch.json 把 cwd 设为项目根目录，所以能找到 obj/；
     // 如果直接在 build/bin 目录下启动 exe，会因找不到文件而加载失败。
     Model newModel;
+    Material material;
+    newModel.setMaterial(material);
+
     Texture diffuseTexture;
     Texture normalTexture;
     bool flag = newModel.load("obj/african_head.obj");
     diffuseTexture.load("obj/african_head/african_head_diffuse.tga");
     normalTexture.load("obj/african_head/african_head_nm.tga");
+    material.setDiffuseMap(diffuseTexture);
+    material.setNormalMap(normalTexture);
+    newModel.setMaterial(Vec3(0.4, 0.4, 0.4), Vec3(0.8,  0.8,  0.8), Vec3(0.5,  0.5,  0.5), 32.0, material);
     
     
     if(flag){
-        Generate_LightAndMaterial(newModel);
+        Generate_rasterize(newModel, newCamera);
         // 只看数量不够——如果某个字段读错位，数量仍然可能对，但坐标会整体错掉。
         Vec3 firstVect = newModel.vertV(0);
         std::cout << "第一个顶点：" << firstVect.x << " " << firstVect.y <<  " " << firstVect.z << std::endl;
-
-        // 统计模型在相机空间的深度范围，用于把深度归一化到 [0,254]。
-        // 相机空间 z 本身只有 1.2~2.8 这种小范围，直接转 unsigned char 会被截断成 1/2，
-        // 深度图就只剩两三个灰度级，看起来“不对”。
-        Vec3 position = {0,0,0};
-        Vec3 rotation = {0,0,0};
-        Vec3 scale = {1,1,1};
-        newModel.setModelMatrix(position, rotation, scale);
-        newModel.setNormalMatrix();
-        TGArasterize.rasterizeSetModelView(newCamera, newModel);          // 让 newModelView 真正算出来
-
-        mat<4,4,double> mv = TGArasterize.getModelView().getModelViewMatrix();   // 提到循环外
-        for (int i = 0; i < newModel.nverts_V(); i++) {
-            float z = (mv * newModel.vertV(i).toVec4()).z;
-            if (z > 0) {
-                zBuffer.setNearPlane(std::min(zBuffer.getNearPlane(), z));
-                zBuffer.setFarPlane (std::max(zBuffer.getFarPlane(),  z));
-            }
-        }
-
-        TGArasterize.rasterizeSetZbuffer(zBuffer);
-        TGArasterize.rasterizeSetModel(newModel);
-        TGArasterize.rasterizeSetCamera(newCamera);
-        //TGArasterize.rasterizeSet(newModelView, newPerspective, newClipper, newViewport, zBuffer, newModel);  // zBuffer 此时已是有效值
-        TGArasterize.rasterizeInit(newCamera, width, height);
 
         // 遍历模型里的每个三角形面（本模型共 5022 个）。
         // face(i) 返回的是 3 个“顶点下标”，不是坐标；
@@ -138,11 +162,11 @@ int main(int argc, char** argv){
             clipPolygon.isClipped(clip);
             vector<vector<Vertex>> ready_rasterize_face = clipPolygon.triangulation();
             
-            
+            const Material& modelMaterial = newModel.getMaterial();
             // 画三角形的三条边：0-1、0-2、1-2，首尾相连正好闭合。
             for(int i=0;i<ready_rasterize_face.size();i++){
                 //shader.color = { std::rand()%255, std::rand()%255, std::rand()%255, 255 };
-                TGArasterize.rasterize_colorMap(ready_rasterize_face[i], shader, diffuseTexture, normalTexture, framebuffer);
+                TGArasterize.rasterize_colorMap(ready_rasterize_face[i], modelMaterial, framebuffer);
                 //TGArasterize.rasterize_depthMap(ready_rasterize_face[i], shader, zMap);
             }
         }
