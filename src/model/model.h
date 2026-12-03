@@ -45,7 +45,7 @@ class Model{
     mat<4,4,double> modelMatrix;
     mat<3,3,double> normalMatrix;
 
-    Material_model material;
+    Material_model material_model;
     Light light;
 
     public:
@@ -81,10 +81,8 @@ class Model{
         void setNormalMatrix();
 
         // ---- 材质 ----
-        Material_model getMaterial() const;// 获取材质
-        void setMaterial(Vec3 Ka, Vec3 Kd, Vec3 Ks, double Ns);// 设置材质
-
-        // ---- 光源 ----
-        Light getLight() const;// 获取光源
-        void setLight(Vec3 position, Vec3 ambient, Vec3 diffuse, Vec3 specular);// 设置光源
+        const Material_model& getMaterial_model() const;// 获取材质
+        const Material& getMaterial() const;// 获取材质
+        void setMaterial(Vec3 Ka, Vec3 Kd, Vec3 Ks, double Ns, Material material);// 设置材质
+        void setMaterial(Material material);// 设置材质
 };

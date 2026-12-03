@@ -246,24 +246,19 @@ void Model::setNormalMatrix(){
     }
 }
 
-Material_model Model::getMaterial() const{
-    return material;
+const Material_model& Model::getMaterial_model() const{
+    return material_model;
 }
 
-void Model::setMaterial(Vec3 Ka, Vec3 Kd, Vec3 Ks, double Ns){
-    material = {Ka, Kd, Ks, Ns};
-    this->material = material;
+const Material& Model::getMaterial() const{
+    return material_model.material;
 }
 
-Light Model::getLight() const{
-    return light;
+void Model::setMaterial(Vec3 Ka, Vec3 Kd, Vec3 Ks, double Ns, Material material){
+    material_model = {Ka, Kd, Ks, Ns, material};
+    this->material_model = material_model;
 }
 
-void Model::setLight(Vec3 position, Vec3 ambient, Vec3 diffuse, Vec3 specular){
-    // light.h 的 Light 还包含 direction/intensity/modelMatrix，
-    // 聚合初始化 {position, ambient, ...} 会把 ambient 错位赋给 direction，改为逐字段赋值
-    light.position = position;
-    light.ambient  = ambient;
-    light.diffuse  = diffuse;
-    light.specular = specular;
+void Model::setMaterial(Material material){
+    this->material_model.material = material;
 }
