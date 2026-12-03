@@ -1,4 +1,5 @@
 #include "modelView.h"
+#include "model/model.h"
 #include "vec/Vec.h"
 #include "matrix/matrix.h"
 

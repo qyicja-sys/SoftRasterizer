@@ -1,4 +1,5 @@
 #include "camera/camera.h"
+#include "model/model.h"
 #include "matrix/matrix.h"
 #include <cmath>
 

@@ -1,7 +1,9 @@
 #pragma once
 #include "matrix/matrix.h"
 #include "vec/Vec.h"
-#include "model/model.h"
+
+// screenVert 定义在 model/model.h 中，这里只需前置声明即可声明返回类型
+struct screenVert;
 
 class camera{
     private:
