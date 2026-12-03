@@ -28,12 +28,13 @@ class Material{
         void setHeightMap(Texture heightMap);
 
         Vec3 getBaseColor() const;
-        Texture getSpecularMap() const;
-        Texture getDiffuseMap() const;
-        Texture getNormalMap() const;
-        Texture getRoughNessMap() const;
-        Texture getMetallicMap() const;
-        Texture getAoMap() const;
-        Texture getEmissionMap() const;
-        Texture getHeightMap() const;
+        // 贴图返回引用：Texture 内含整张图像数据，按值返回会在热路径产生巨量拷贝
+        const Texture& getSpecularMap() const;
+        const Texture& getDiffuseMap() const;
+        const Texture& getNormalMap() const;
+        const Texture& getRoughNessMap() const;
+        const Texture& getMetallicMap() const;
+        const Texture& getAoMap() const;
+        const Texture& getEmissionMap() const;
+        const Texture& getHeightMap() const;
 };
