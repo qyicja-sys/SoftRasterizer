@@ -32,6 +32,14 @@ float ZBuffer::getFarPlane() const{
     return farPlane;
 }
 
+int ZBuffer::getWidth() const{
+    return width;
+}
+
+int ZBuffer::getHeight() const{
+    return height;
+}
+
 void ZBuffer::clear(){
     zBuffer.assign(width * height, kZBufferInit);
 }

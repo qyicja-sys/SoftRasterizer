@@ -20,6 +20,9 @@ class ZBuffer{
         float getNearPlane() const;
         float getFarPlane() const;
 
+        int getWidth() const;
+        int getHeight() const;
+
         void clear();
         unsigned char get(int x, int y) const;
         bool testAndSet(int x, int y, unsigned char depth);
