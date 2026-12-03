@@ -20,3 +20,7 @@ void IShader::setLight(const Light& light) {
 Light& IShader::getLight() {
     return light;
 }
+
+const Light& IShader::getLight() const {
+    return light;
+}

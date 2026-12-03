@@ -4,7 +4,6 @@
 #include "camera/camera.h"
 #include "matrix/matrix.h"
 #include "zbuffer/zbuffer.h"
-#include "pipeline/rasterize.h"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -14,16 +13,21 @@
 class ShadowShader : public IShader {
 private:
     ZBuffer shadowMap;
-    const IShader* shader;
+    const IShader* shader = nullptr;
     const Model &model;
     mat<3,3,double> normalMatrix = model.getNormalMatrix();
     TGAColor color = {};
-    double bias;
+    double bias = 0.0;
 
 public:
     ShadowShader(const Model &model) : IShader(model), model(model) {}
+    // 含 const Model& 引用成员导致隐式拷贝赋值被删除，这里显式实现，
+    // 保证 rasterizeSetShadowShader 能够正常赋值使用。
+    ShadowShader& operator=(const ShadowShader& other);
     void setShadow(const IShader* shadow);
 
+    void initShadowMap(int width, int height);
+    // 获取阴影 map
     ZBuffer& getShadowMap();
     // 片元坐标转换到光源空间
     Vec4 fragToLightSpace(const Vec4& fragPos) const;
