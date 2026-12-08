@@ -156,7 +156,6 @@ void rasterize::rasterize_shadowMap(const Model& model, bool clear){
         const std::array<int,3> modelFace = model.faceVert(i);
         Vec2 screen[3];
         double ndcZ[3];
-        double invW[3];
         bool behind = false;
 
         for (int j = 0; j < 3; j++){
@@ -172,7 +171,6 @@ void rasterize::rasterize_shadowMap(const Model& model, bool clear){
             // NDC -> shadow map 像素坐标，图像 y 向下需要翻转
             screen[j] = Vec2((ndc.x+1)/2.0 * shadowWidth, (1-ndc.y)/2.0 * shadowHeight);
             ndcZ[j] = ndc.z;
-            invW[j] = 1.0 / lightClip.w;
         }
         if (behind) continue;
 
@@ -182,7 +180,6 @@ void rasterize::rasterize_shadowMap(const Model& model, bool clear){
         if (triangle_area < 0){
             std::swap(screen[1], screen[2]);
             std::swap(ndcZ[1], ndcZ[2]);
-            std::swap(invW[1], invW[2]);
             triangle_area = -triangle_area;
         }
 
@@ -202,12 +199,9 @@ void rasterize::rasterize_shadowMap(const Model& model, bool clear){
                 double gamma = signed_triangle_area(x, y, screen[0].x, screen[0].y, screen[1].x, screen[1].y) / triangle_area;
                 if (alpha < 0 || beta < 0 || gamma < 0) continue;
 
-                double sumInvW = alpha * invW[0] + beta * invW[1] + gamma * invW[2];
-                if (sumInvW <= 0) continue;
-                // 透视校正插值光源空间的 NDC z
-                double zNdc = (alpha * ndcZ[0] * invW[0]
-                             + beta  * ndcZ[1] * invW[1]
-                             + gamma * ndcZ[2] * invW[2]) / sumInvW;
+                // NDC z 与 1/w 一样在屏幕空间是线性的，直接用屏幕重心插值即可。
+                // 若再套一层透视校正，得到的深度会整体偏近，大平面（如地面）会整片自阴影。
+                double zNdc = alpha * ndcZ[0] + beta * ndcZ[1] + gamma * ndcZ[2];
                 unsigned char z = static_cast < unsigned char >(
                     std:: clamp ((zNdc + 1.0 ) * 0.5 * 254.0 , 0.0 , 254.0 ));
                 shadowMap.testAndSet(x, y, z);
