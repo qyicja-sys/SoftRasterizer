@@ -39,8 +39,8 @@ class rasterize{
         void rasterizeSetCamera(camera& camera);
         void rasterizeSetLight(Light& light);
         void rasterizeSetZbuffer(ZBuffer zBuffer);
-        void rasterizeSetModel(Model& model);
-        void rasterizeSetModelView(camera& camera, Model& model);
+        void rasterizeSetModel(const Model& model);
+        void rasterizeSetModelView(camera& camera, const Model& model);
 
         void rasterizeSetShadowShader(ShadowShader& sShader);
         void rasterizeSetPhongShader(phongShader& pShader);
@@ -55,7 +55,8 @@ class rasterize{
 
         void rasterize_colorMap(const vector<Vertex>& clip, const Material& material, TGAImage& framebuffer);
         // 光源视角光栅化一遍模型，把深度写进 shadow map
-        void rasterize_shadowMap(Model& model);
+        // clear 为 true 时先清空；多模型共用一张 shadow map 时后续模型传 false
+        void rasterize_shadowMap(const Model& model, bool clear = true);
         void rasterize_updateZBuffer(ZBuffer& zBuffer);
         void rasterize_updatePerspective();
 

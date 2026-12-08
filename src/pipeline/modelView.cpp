@@ -3,7 +3,7 @@
 #include "vec/Vec.h"
 #include "matrix/matrix.h"
 
-void modelView::lookat(const camera& cam, Model& model) {
+void modelView::lookat(const camera& cam, const Model& model) {
             Vec3 n = cam.getRotationMatrix() * normalize(cam.getPosition()-cam.getCenter());
             Vec3 l = cam.getRotationMatrix() * normalize(crossProduct(cam.getUp(),n));
             Vec3 m = cam.getRotationMatrix() * normalize(crossProduct(n, l));   

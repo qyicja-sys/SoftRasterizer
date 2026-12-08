@@ -97,7 +97,7 @@ void rasterize::rasterizeSetZbuffer(ZBuffer zBuffer){
     this->zBuffer = zBuffer;
 }
 
-void rasterize::rasterizeSetModel(Model& model){
+void rasterize::rasterizeSetModel(const Model& model){
     this->m = model;
 }
 
@@ -105,7 +105,7 @@ void rasterize::rasterizeSetLight(Light& light){
     this->light = light;
 }
 
-void rasterize::rasterizeSetModelView(camera& camera, Model& model){
+void rasterize::rasterizeSetModelView(camera& camera, const Model& model){
     this->TGAmodelView.lookat(camera, model);
 }
 
@@ -140,9 +140,12 @@ mat<4,4,double> rasterize::getModelViewMatrix() const{
 
 
 // 光源视角光栅化一遍模型，只写深度，供主渲染判断阴影
-void rasterize::rasterize_shadowMap(Model& model){
+void rasterize::rasterize_shadowMap(const Model& model, bool clear){
     ZBuffer& shadowMap = sShader.getShadowMap();
-    shadowMap.clear();
+    // 多模型共用同一张 shadow map 时，只有第一个模型清空，后面的模型累积深度
+    if (clear){
+        shadowMap.clear();
+    }
 
     mat<4,4,double> lightSpace = light.getLightSpaceMatrix();
     mat<4,4,double> modelMatrix = model.getModelMatrix();

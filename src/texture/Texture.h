@@ -15,8 +15,8 @@ enum class WrapMode {
 class Texture {
 private:
     TGAImage image;
-    int width;
-    int height;
+    int width = 0;
+    int height = 0;
 
     WrapMode wrapMode = WrapMode::Clamp;
 

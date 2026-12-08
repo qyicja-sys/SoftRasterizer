@@ -32,6 +32,8 @@ target_include_directories(softrasterizer_core PRIVATE ${PROJECT_SOURCE_DIR}/src
 add_executable(SoftRasterizer
     src/main.cpp           # 程序入口
     src/model/model.cpp
+    src/scene/scene.cpp           # 场景：模型加载与管理
+    src/render/render.cpp         # 渲染器：场景的完整绘制流程
     src/zbuffer/zbuffer.cpp        # 深度缓冲实现（main.cpp 里的 ZBuffer 全局对象依赖它）
     src/camera/camera.cpp         # 摄像机实现（main.cpp 依赖其定义）
     src/pipeline/modelView.cpp    # 模型视图矩阵

@@ -16,6 +16,11 @@ bool Texture::load(const std::string& filename) {
 }
 
 TGAColor Texture::sample(const Vec2& uv) const {
+    // 贴图未加载时宽高为 0，直接返回白色，避免用无效尺寸计算采样坐标
+    if (width <= 0 || height <= 0) {
+        return TGAColor{255, 255, 255, 255};
+    }
+
     double u = 0, v = 0;
     switch(wrapMode){
         case WrapMode:: Clamp:
