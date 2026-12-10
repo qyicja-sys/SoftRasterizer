@@ -19,13 +19,13 @@ endif()
 # 4. 图像与帧缓冲相关的基础模块（TGA 读写）编译成静态库
 add_library(softrasterizer_core STATIC
     include/tgaimage.cpp      # TGA 图像读写实现
-    src/matrix/matrix.cpp     # 矩阵类：乘法、行列式与基本变换矩阵
+    src/geometry/matrix/matrix.cpp     # 矩阵类：乘法、行列式与基本变换矩阵
 )
 
 # 5. 为库目标指定公开头文件路径
 #    PUBLIC 表示使用 softrasterizer_core 的目标也能访问该路径
 target_include_directories(softrasterizer_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
-# matrix.cpp 使用 "matrix/matrix.h" 形式的包含，需要 src 作为搜索路径
+# matrix.cpp 使用 "geometry/matrix/matrix.h" 形式的包含，需要 src 作为搜索路径
 target_include_directories(softrasterizer_core PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
 # 6. 添加可执行文件目标
@@ -34,7 +34,8 @@ add_executable(SoftRasterizer
     src/model/model.cpp
     src/scene/scene.cpp           # 场景：模型加载与管理
     src/render/render.cpp         # 渲染器：场景的完整绘制流程
-    src/zbuffer/zbuffer.cpp        # 深度缓冲实现（main.cpp 里的 ZBuffer 全局对象依赖它）
+    src/buffer/buffer.cpp          # 深度缓冲实现
+    src/buffer/gbuffer.cpp        # G-Buffer 实现：屏幕可见片元的几何属性
     src/camera/camera.cpp         # 摄像机实现（main.cpp 依赖其定义）
     src/pipeline/modelView.cpp    # 模型视图矩阵
     src/pipeline/perspective.cpp  # 透视投影矩阵

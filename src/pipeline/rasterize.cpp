@@ -1,13 +1,13 @@
 #include "rasterize.h"
-#include "matrix/matrix.h"
+#include "geometry/matrix/matrix.h"
 #include "camera/camera.h"
 #include "clipper.h"
 #include "modelView.h"
 #include "viewPort.h"
 #include "perspective.h"
-#include "zbuffer/zbuffer.h"
+#include "buffer/buffer.h"
 #include "model/model.h"
-#include "vec/Vec.h"
+#include "geometry/vec/Vec.h"
 #include <algorithm>
 #include <iostream>
 #include <vector>
@@ -80,9 +80,15 @@ void rasterize::rasterizeInit(camera& camera, int width, int height){
     TGAviewPort.setWidth(width);
     TGAviewPort.setHeight(height);
     TGAviewPort.setViewPort();
+
+    // 屏幕空间 -> 世界空间的恢复矩阵：每个模型只需算一次，
+    // 片元位置由 GBuffer 用它从屏幕坐标和 NDC 深度重建
+    gBuffer.resize(width, height);
+    mat<4,4,double> worldToScreen = TGAviewPort.getViewPortMatrix() * TGAperspective.getPerspectiveMatrix() * TGAmodelView.getModelViewMatrix();
+    gBuffer.setRecoveryMatrix(worldToScreen.inverse());
 }
 
-void rasterize::rasterizeSet(camera& camera, modelView modelView, perspective perspective, clipper clipper, viewPort viewPort, ZBuffer zBuffer, Model& model, Light& light){
+void rasterize::rasterizeSet(camera& camera, modelView modelView, perspective perspective, clipper clipper, viewPort viewPort, Buffer zBuffer, Model& model, Light& light){
     this->TGAcamera = camera;
     this->TGAmodelView = modelView;
     this->TGAperspective = perspective;
@@ -93,7 +99,7 @@ void rasterize::rasterizeSet(camera& camera, modelView modelView, perspective pe
     this->light = light;
 }
 
-void rasterize::rasterizeSetZbuffer(ZBuffer zBuffer){
+void rasterize::rasterizeSetZbuffer(Buffer zBuffer){
     this->zBuffer = zBuffer;
 }
 
@@ -141,7 +147,7 @@ mat<4,4,double> rasterize::getModelViewMatrix() const{
 
 // 光源视角光栅化一遍模型，只写深度，供主渲染判断阴影
 void rasterize::rasterize_shadowMap(const Model& model, bool clear){
-    ZBuffer& shadowMap = sShader.getShadowMap();
+    Buffer& shadowMap = sShader.getShadowMap();
     // 多模型共用同一张 shadow map 时，只有第一个模型清空，后面的模型累积深度
     if (clear){
         shadowMap.clear();
@@ -214,18 +220,13 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
     // 光源由 pipeline 统一持有，渲染前同步给 shader 供光照/阴影计算使用
     pShader.setLight(light);
     sShader.setLight(light);
-    mat<4,4,double> recoveryMatrix = TGAviewPort.getViewPortMatrix()*TGAperspective.getPerspectiveMatrix()*TGAmodelView.getModelViewMatrix();
-    recoveryMatrix = recoveryMatrix.inverse();
-    sShader.setRecoveryMatrix(recoveryMatrix);
-    
+
     mat<4,4,double> viewPort = TGAviewPort.getViewPortMatrix();
     Vec4 frag_p[clip.size()];
     Vec3 frag_n[clip.size()];
-    Vec3 frag_w[clip.size()];
     for (int i = 0; i < clip.size(); i++){
         frag_p[i] = clip[i].position;
         frag_n[i] = clip[i].normalPos;
-        frag_w[i] = clip[i].worldPos;
     }
     
     Vec4 ndc[3] = {frag_p[0]/frag_p[0].w, frag_p[1]/frag_p[1].w, frag_p[2]/frag_p[2].w};
@@ -242,7 +243,6 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
     std::swap(screen[1], screen[2]);
     std::swap(w[1], w[2]);
     std:: swap (frag_n[ 1 ], frag_n[ 2 ]);
-    std:: swap (frag_w[ 1 ], frag_w[ 2 ]);
     // UV 也要跟着换，保证插值权重与顶点属性一一对应
     Vec2 frag_uv[3] = {clip[0].textureUV, clip[1].textureUV, clip[2].textureUV};
     std::swap(frag_uv[1], frag_uv[2]);
@@ -285,12 +285,11 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
             auto [discard, color] = pShader.fragment(bc);
             if (discard) continue;
 
-            // 透视校正插值：世界坐标
-            Vec3 fragWorld = (alpha * frag_w[ 0 ] / w[ 0 ]
-                             + beta  * frag_w[ 1 ] / w[ 1 ]
-                             + gamma * frag_w[ 2 ] / w[ 2 ]) / invW;
-            
-            // 法线也顺便做透视校正
+            // 可见片元的世界坐标由 GBuffer 用恢复矩阵从屏幕坐标 + NDC 深度重建
+            gBuffer.setPosition(x, y, ndcZ);
+            Vec3 fragWorld = gBuffer.getPosition(x, y);
+
+            // 法线必须按透视校正插值（投影逆矩阵不能用于方向向量）
             Vec3 Np = normalize ((alpha * frag_n[ 0 ] / w[ 0 ]
                                 + beta  * frag_n[ 1 ] / w[ 1 ]
                                 + gamma * frag_n[ 2 ] / w[ 2 ]) / invW);
@@ -305,6 +304,9 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
             
             // 用法线贴图计算扰动后的世界空间法线，颜色贴图仅用于取色
             Vec3 fragNormal = material.getNormalMap().calculateNormal(clip, Np, fragTextureUV);
+            // 记录最终可见片元的几何属性，供后续屏幕空间效果（如 SSAO）使用
+            gBuffer.setNormal(x, y, fragNormal);
+            gBuffer.setDepth(x, y, ndcZ);
             
             //TGAColor fragColor = texture.sample(fragTextureUV);
             TGAColor fragColor = material.getDiffuseMap().sample(fragTextureUV);
@@ -323,8 +325,16 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
     }
 }
 
-void rasterize::rasterize_updateZBuffer(ZBuffer& zBuffer){
+void rasterize::rasterize_updateZBuffer(Buffer& zBuffer){
     this->zBuffer = zBuffer;
+}
+
+void rasterize::rasterizeClearGBuffer(){
+    gBuffer.clear();
+}
+
+GBuffer& rasterize::getGBuffer(){
+    return gBuffer;
 }
 
 void rasterize::rasterize_updatePerspective(){

@@ -1,14 +1,15 @@
 #pragma once
 #include <vector>
 #include "tgaimage.h"
-#include "matrix/matrix.h"
+#include "geometry/matrix/matrix.h"
 #include "viewPort.h"
 #include "perspective.h"
 #include "clipper.h"
 #include "modelView.h"
-#include "zbuffer/zbuffer.h"
+#include "buffer/buffer.h"
+#include "buffer/gbuffer.h"
 #include "model/model.h"
-#include "vec/Vec.h"
+#include "geometry/vec/Vec.h"
 #include "camera/camera.h"
 #include "vertex/vertex.h"
 #include "texture/Texture.h"
@@ -23,22 +24,23 @@ class rasterize{
         perspective TGAperspective;
         clipper TGAclipper;
         viewPort TGAviewPort;
-        ZBuffer zBuffer;
+        Buffer zBuffer;
+        GBuffer gBuffer;        // 屏幕可见片元的几何属性
         Model m;
         Light light;
 
         ShadowShader sShader;
         phongShader pShader;
     public:
-        rasterize() : TGAmodelView(), TGAperspective(), TGAclipper(), TGAviewPort(), zBuffer(), m(), light(), sShader(m), pShader(m) {}
+        rasterize() : TGAmodelView(), TGAperspective(), TGAclipper(), TGAviewPort(), zBuffer(), gBuffer(), m(), light(), sShader(m), pShader(m) {}
 
         Vec4 rasterizeGetClipVec(Vec4& vec);
 
         void rasterizeInit(camera& camera, int width, int height);
-        void rasterizeSet(camera& camera, modelView modelView, perspective perspective, clipper clipper, viewPort viewPort, ZBuffer zBuffer, Model& model, Light& light);
+        void rasterizeSet(camera& camera, modelView modelView, perspective perspective, clipper clipper, viewPort viewPort, Buffer zBuffer, Model& model, Light& light);
         void rasterizeSetCamera(camera& camera);
         void rasterizeSetLight(Light& light);
-        void rasterizeSetZbuffer(ZBuffer zBuffer);
+        void rasterizeSetZbuffer(Buffer zBuffer);
         void rasterizeSetModel(const Model& model);
         void rasterizeSetModelView(camera& camera, const Model& model);
 
@@ -57,7 +59,10 @@ class rasterize{
         // 光源视角光栅化一遍模型，把深度写进 shadow map
         // clear 为 true 时先清空；多模型共用一张 shadow map 时后续模型传 false
         void rasterize_shadowMap(const Model& model, bool clear = true);
-        void rasterize_updateZBuffer(ZBuffer& zBuffer);
+        void rasterize_updateZBuffer(Buffer& zBuffer);
+        // 每帧渲染前清空 G-Buffer，多模型会累积写入同一屏
+        void rasterizeClearGBuffer();
+        GBuffer& getGBuffer();
         void rasterize_updatePerspective();
 
         
