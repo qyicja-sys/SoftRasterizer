@@ -43,6 +43,7 @@ add_executable(SoftRasterizer
     src/pipeline/clipper.cpp      # 视锥裁剪
     src/pipeline/rasterize.cpp    # 光栅化
     src/texture/Texture.cpp       # 纹理加载与采样
+    src/texture/RenderTarget.cpp  # 离屏渲染目标：保存 AO/模糊结果
     src/material/material.cpp     # 材质（贴图、反射系数）
     src/light/light.cpp           # 光源实现（视图/投影矩阵）
     src/shader/shader.cpp         # 着色器基类：光源、矩阵等共用实现

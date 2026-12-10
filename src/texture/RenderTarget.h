@@ -1,5 +1,5 @@
 #pragma once
-#include "Vec.h"
+#include "geometry/vec/Vec.h"
 #include <vector>
 
 class renderTarget{
