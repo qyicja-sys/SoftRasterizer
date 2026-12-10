@@ -11,13 +11,15 @@
 #include <vector>
 
 Render::Render(int width, int height)
-    : width(width), height(height), zBuffer(width, height), rasterizer() {}
+    : width(width), height(height), zBuffer(width, height), rasterizer(), aoTexture(width, height), blurTexture(width, height) {}
 
 void Render::render(const Scene& scene, camera& cam, TGAImage& framebuffer) {
     // 每次渲染前清空深度缓冲，并重置深度范围
     zBuffer.clear();
     zBuffer.setNearPlane(std::numeric_limits<float>::max());
     zBuffer.setFarPlane(0.0f);
+    // G-Buffer 每帧只清空一次，多个模型累积写入同一屏
+    rasterizer.rasterizeClearGBuffer();
 
     // 先统计整个场景的深度范围，再逐个模型渲染
     computeDepthRange(scene, cam);
@@ -156,4 +158,14 @@ void Render::draw(const Model& model, TGAImage& framebuffer) {
             rasterizer.rasterize_colorMap(ready_rasterize_face[k], modelMaterial, framebuffer);
         }
     }
+}
+
+
+//---------------------------------------------------------------------------------------------------------
+void Render::setAO(Vec2 uv,double AO){
+    aoTexture.set(uv, AO);
+}
+
+const double& Render::getAO(Vec2 uv) const{
+    return aoTexture.get(uv);
 }
