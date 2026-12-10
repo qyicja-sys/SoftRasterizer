@@ -1,9 +1,9 @@
 #pragma once
-#include "matrix/matrix.h"
-#include "vec/Vec.h"
+#include "geometry/matrix/matrix.h"
+#include "geometry/vec/Vec.h"
 #include "model/model.h"
 #include "camera/camera.h"
-#include "zbuffer/zbuffer.h"
+#include "buffer/buffer.h"
 
 class perspective{
     private:
@@ -17,7 +17,7 @@ class perspective{
 
         void setCamera(camera& c);
 
-        void perspectiveTransform(ZBuffer& zBuffer, int width, int height);
+        void perspectiveTransform(Buffer& zBuffer, int width, int height);
 
         mat<4,4,double> getPerspectiveMatrix() const;
 };

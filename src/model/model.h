@@ -4,7 +4,7 @@
 #include <string>
 #include <array>
 #include <cmath>
-#include "vec/Vec.h"
+#include "geometry/vec/Vec.h"
 #include "material/material.h"
 #include "light/light.h"
 

@@ -1,6 +1,6 @@
 #pragma once
 #include "texture/Texture.h"
-#include "vec/Vec.h"
+#include "geometry/vec/Vec.h"
 
 class Material{
     private:

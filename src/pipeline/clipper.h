@@ -1,5 +1,5 @@
 #pragma once
-#include "vec/Vec.h"
+#include "geometry/vec/Vec.h"
 #include "vertex/vertex.h"
 #include "pipeline/perspective.h"
 #include <vector>

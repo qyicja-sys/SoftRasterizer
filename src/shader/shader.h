@@ -1,9 +1,9 @@
 #pragma once
-#include "vec/vec.h"
+#include "geometry/vec/Vec.h"
 #include "camera/camera.h"
-#include "matrix/matrix.h"
+#include "geometry/matrix/matrix.h"
 #include "model/model.h"
-#include "zbuffer/zbuffer.h"
+#include "buffer/buffer.h"
 #include "light/light.h"
 
 class IShader {

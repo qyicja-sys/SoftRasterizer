@@ -1,6 +1,6 @@
 #pragma once
-#include "matrix/matrix.h"
-#include "vec/Vec.h"
+#include "geometry/matrix/matrix.h"
+#include "geometry/vec/Vec.h"
 
 // screenVert 定义在 model/model.h 中，这里只需前置声明即可声明返回类型
 struct screenVert;

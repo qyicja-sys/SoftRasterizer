@@ -1,9 +1,9 @@
 #pragma once
 #include "shader/shader.h"
-#include "vec/vec.h"
+#include "geometry/vec/Vec.h"
 #include "camera/camera.h"
-#include "matrix/matrix.h"
-#include "zbuffer/zbuffer.h"
+#include "geometry/matrix/matrix.h"
+#include "buffer/buffer.h"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -12,12 +12,12 @@
 
 class ShadowShader : public IShader {
 private:
-    ZBuffer shadowMap;
+    Buffer shadowMap;
     const IShader* shader = nullptr;
     const Model &model;
     mat<3,3,double> normalMatrix = model.getNormalMatrix();
     TGAColor color = {};
-    double bias = 0.0;
+    double bias = 0.3;
 
 public:
     ShadowShader(const Model &model) : IShader(model), model(model) {}
@@ -28,7 +28,7 @@ public:
 
     void initShadowMap(int width, int height);
     // 获取阴影 map
-    ZBuffer& getShadowMap();
+    Buffer& getShadowMap();
     // 片元坐标转换到光源空间
     Vec4 fragToLightSpace(const Vec4& fragPos) const;
     // 判断当前片元是否处于阴影中

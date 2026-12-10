@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
-#include "vec/vec.h"
-#include "matrix/matrix.h"
+#include "geometry/vec/Vec.h"
+#include "geometry/matrix/matrix.h"
 #include "pipeline/modelView.h"
 #include "camera/camera.h"
 

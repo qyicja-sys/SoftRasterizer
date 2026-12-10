@@ -17,11 +17,11 @@ void ShadowShader::setShadow(const IShader* shadow) {
 }
 
 void ShadowShader::initShadowMap(int width, int height) {
-    ZBuffer Map(width, height);
+    Buffer Map(width, height);
     this->shadowMap = Map;
 }
 
-ZBuffer& ShadowShader::getShadowMap() {
+Buffer& ShadowShader::getShadowMap() {
     return shadowMap;
 }
 

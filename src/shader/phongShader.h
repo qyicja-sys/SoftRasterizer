@@ -1,9 +1,9 @@
 #pragma once
 #include "shader/shader.h"
-#include "vec/vec.h"
+#include "geometry/vec/Vec.h"
 #include "camera/camera.h"
-#include "matrix/matrix.h"
-#include "zbuffer/zbuffer.h"
+#include "geometry/matrix/matrix.h"
+#include "buffer/buffer.h"
 #include <iostream>
 #include <string>
 #include <vector>

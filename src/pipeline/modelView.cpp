@@ -1,7 +1,7 @@
 #include "modelView.h"
 #include "model/model.h"
-#include "vec/Vec.h"
-#include "matrix/matrix.h"
+#include "geometry/vec/Vec.h"
+#include "geometry/matrix/matrix.h"
 
 void modelView::lookat(const camera& cam, const Model& model) {
             Vec3 n = cam.getRotationMatrix() * normalize(cam.getPosition()-cam.getCenter());

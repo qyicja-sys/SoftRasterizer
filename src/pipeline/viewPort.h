@@ -1,5 +1,5 @@
 #pragma once
-#include "matrix/matrix.h"
+#include "geometry/matrix/matrix.h"
 
 class viewPort{
     private:

@@ -1,9 +1,9 @@
 #include "perspective.h"
-#include "vec/Vec.h"
-#include "matrix/matrix.h"
-#include "zbuffer/zbuffer.h"
+#include "geometry/vec/Vec.h"
+#include "geometry/matrix/matrix.h"
+#include "buffer/buffer.h"
 
-void perspective::perspectiveTransform(ZBuffer& zBuffer, int width, int height){
+void perspective::perspectiveTransform(Buffer& zBuffer, int width, int height){
     double Fov = cam.getFov();
     double q = 1/tan(Fov/2.0);
     double a = static_cast<double>(width) / height;;

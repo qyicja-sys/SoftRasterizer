@@ -1,6 +1,6 @@
 #include "clipper.h"
-#include "matrix/matrix.h"
-#include "vec/Vec.h"
+#include "geometry/matrix/matrix.h"
+#include "geometry/vec/Vec.h"
 #include <vector>
 
 using namespace std;

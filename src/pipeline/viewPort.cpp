@@ -1,5 +1,5 @@
 #include "viewPort.h"
-#include "matrix/matrix.h"
+#include "geometry/matrix/matrix.h"
 
 void viewPort::setViewPort(){
     viewPortMatrix = mat<4,4,double>{{width/2.0,0,0,width/2.0}, {0,-height/2.0f,0,height/2.0f}, {0,0,0.5f,0.5f}, {0,0,0,1}};

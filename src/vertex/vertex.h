@@ -1,5 +1,5 @@
 #pragma once
-#include "vec/Vec.h"
+#include "geometry/vec/Vec.h"
 
 struct Vertex {
     Vec4 position; // clip 空间坐标

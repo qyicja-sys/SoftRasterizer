@@ -1,7 +1,7 @@
 #include "shader/shader.h"
-#include "matrix/matrix.h"
-#include "zbuffer/zbuffer.h"
-#include "vec/vec.h"
+#include "geometry/matrix/matrix.h"
+#include "buffer/buffer.h"
+#include "geometry/vec/Vec.h"
 
 
 

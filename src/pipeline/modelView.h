@@ -1,6 +1,6 @@
 #pragma once
-#include "matrix/matrix.h"
-#include "vec/Vec.h"
+#include "geometry/matrix/matrix.h"
+#include "geometry/vec/Vec.h"
 #include "camera/camera.h"
 
 // Model 仅以引用形式出现在接口中，前置声明即可

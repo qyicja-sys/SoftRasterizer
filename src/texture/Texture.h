@@ -1,7 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <vector>
-#include "vec/Vec.h"
+#include "geometry/vec/Vec.h"
 #include "TGAImage.h"
 
 struct Vertex;
