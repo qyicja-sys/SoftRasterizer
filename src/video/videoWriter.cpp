@@ -90,7 +90,7 @@ bool VideoWriter::open() {
         " -s " + std::to_string(config.width) + "x" + std::to_string(config.height) +
         " -r " + std::to_string(config.fps) +
         " -i -" +
-        " -an -c:v libx264 -preset medium -pix_fmt yuv420p -crf " + std::to_string(config.crf) +
+        " -an -c:v libx264 -preset " + config.preset + " -pix_fmt yuv420p -crf " + std::to_string(config.crf) +
         " -movflags +faststart " +
         quote(config.outputPath);
 

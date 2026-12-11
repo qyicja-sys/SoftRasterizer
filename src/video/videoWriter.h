@@ -23,6 +23,7 @@ public:
         std::string outputPath = "out/render.mp4";
         std::string ffmpegPath = "ffmpeg";  // ffmpeg.exe 路径；也可只写 "ffmpeg" 走 PATH
         int crf = 18;                  // x264 质量，数值越小画质越高、文件越大
+        std::string preset = "medium"; // x264 编码预设；1080p60 用 veryfast 减少管道阻塞
     };
 
     explicit VideoWriter(const Config& config);
