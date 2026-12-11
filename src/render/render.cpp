@@ -74,9 +74,10 @@ void Render::prepareScene(const Scene& scene) {
         return;
     }
 
-    // 光源由整个场景共享；位置取 (2,2,2)，方向与 tinyrenderer 的 (1,1,1) 一致
+    // 光源由整个场景共享；放在相机上前方（相机在 (-1,0,2)），
+    // 让朝向相机的正面受光，同时保留一点侧光角度产生明暗层次
     Light light;
-    light.setLight(Vec3(2, 2, 2), Vec3(0.7, 0.7, 0.7), Vec3(1.0, 1.0, 1.0), Vec3(1.0, 1.0, 1.0));
+    light.setLight(Vec3(0.2, 2.0, 3.5), Vec3(0.7, 0.7, 0.7), Vec3(1.0, 1.0, 1.0), Vec3(1.0, 1.0, 1.0));
     light.setType("spot");          // 初始化光源投影矩阵，否则 lightSpaceMatrix 全为零
     light.setTarget(Vec3(0, 0, 0)); // 光源朝向模型中心，避免默认方向偏离模型
     light.initLightView();
