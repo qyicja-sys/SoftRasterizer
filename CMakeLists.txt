@@ -34,6 +34,7 @@ add_executable(SoftRasterizer
     src/model/model.cpp
     src/scene/scene.cpp           # 场景：模型加载与管理
     src/render/render.cpp         # 渲染器：场景的完整绘制流程
+    src/render/renderer.cpp       # 离屏渲染数据：AO/模糊结果
     src/buffer/buffer.cpp          # 深度缓冲实现
     src/buffer/gbuffer.cpp        # G-Buffer 实现：屏幕可见片元的几何属性
     src/camera/camera.cpp         # 摄像机实现（main.cpp 依赖其定义）
