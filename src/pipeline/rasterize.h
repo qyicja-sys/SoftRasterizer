@@ -16,6 +16,7 @@
 #include "shader/shader.h"
 #include "shader/shadowShader.h"
 #include "shader/phongShader.h"
+#include "render/renderOptions.h"
 
 class rasterize{
     private:
@@ -34,6 +35,7 @@ class rasterize{
         ShadowShader sShader;
         renderer renderT;   // SSAO 与所有着色器共享的 AO/模糊缓冲区
         phongShader pShader;
+        RenderOptions renderOptions;  // 分阶段渲染开关
     public:
         rasterize() : TGAmodelView(), TGAperspective(), TGAclipper(), TGAviewPort(), zBuffer(), gBuffer(), m(), light(), sShader(m), renderT(), pShader(m, renderT) {}
 
@@ -49,6 +51,8 @@ class rasterize{
 
         void rasterizeSetShadowShader(ShadowShader& sShader);
         void rasterizeSetPhongShader(phongShader& pShader);
+        // 同步分阶段渲染开关；会同时更新当前 phongShader 的高光/SSAO 设置
+        void rasterizeSetRenderOptions(const RenderOptions& options);
 
         modelView getModelView() const;
 

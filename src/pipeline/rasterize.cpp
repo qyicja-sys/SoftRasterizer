@@ -152,6 +152,12 @@ void rasterize::rasterizeSetPhongShader(phongShader& pShader){
     this->pShader = pShader;
 }
 
+void rasterize::rasterizeSetRenderOptions(const RenderOptions& options){
+    renderOptions = options;
+    // 高光与 SSAO 的开关由 phongShader 内部使用
+    pShader.setRenderOptions(options.useSpecular, options.useSSAO);
+}
+
 
 
 //获取modelView矩阵
@@ -398,6 +404,15 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
     auto [bbminx,bbmaxx] = std::minmax({screen[0].x, screen[1].x, screen[2].x}); // 三角形的包围盒
     auto [bbminy,bbmaxy] = std::minmax({screen[0].y, screen[1].y, screen[2].y}); // 由左上角和右下角定义
 
+    // OpenMP 的循环边界必须是整数，同时把包围盒裁剪到屏幕内
+    const int minX = std::max(0, static_cast<int>(std::floor(bbminx)));
+    const int maxX = std::min(framebuffer.width() - 1, static_cast<int>(std::ceil(bbmaxx)));
+    const int minY = std::max(0, static_cast<int>(std::floor(bbminy)));
+    const int maxY = std::min(framebuffer.height() - 1, static_cast<int>(std::ceil(bbmaxy)));
+    if (minX > maxX || minY > maxY) {
+        return;
+    }
+
     double triangle_area = signed_triangle_area(screen[0].x, screen[0].y, screen[1].x, screen[1].y, screen[2].x, screen[2].y);
 
     bool istopleft1 = isTopLeft(screen[0], screen[1]);
@@ -405,8 +420,8 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
     bool istopleft3 = isTopLeft(screen[2], screen[0]);
 
 #pragma omp parallel for
-    for (int x=bbminx; x<=bbmaxx; x++) {
-        for (int y=bbminy; y<=bbmaxy; y++) {
+    for (int x=minX; x<=maxX; x++) {
+        for (int y=minY; y<=maxY; y++) {
             double E0 = line_function(x, y, screen[0].x, screen[0].y, screen[1].x, screen[1].y);
             double E1 = line_function(x, y, screen[1].x, screen[1].y, screen[2].x, screen[2].y);
             double E2 = line_function(x, y, screen[2].x, screen[2].y, screen[0].x, screen[0].y);
@@ -446,18 +461,47 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
                                 + beta  * frag_uv[1] / w[1]
                                 + gamma * frag_uv[2] / w[2]) / invW;
 
-            Vec4 fragPos = {fragWorld.x, fragWorld.y, fragWorld.z, 1.0};
-            Vec4 fragToLight = sShader.fragToLightSpace(fragPos);
-            bool isShadow = sShader.isInShadow(fragToLight);
-            
-            // 用法线贴图计算扰动后的世界空间法线，颜色贴图仅用于取色
-            Vec3 fragNormal = material.getNormalMap().calculateNormal(clip, Np, fragTextureUV);
+            // 阴影只在开启阴影贴图时查询；关闭时直接视为未遮挡
+            bool isShadow = false;
+            if (renderOptions.useShadow) {
+                Vec4 fragPos = {fragWorld.x, fragWorld.y, fragWorld.z, 1.0};
+                Vec4 fragToLight = sShader.fragToLightSpace(fragPos);
+                isShadow = sShader.isInShadow(fragToLight);
+            }
+
+            // 阶段 5-1 用面法线；其余阶段用顶点法线插值，可选切线空间法线贴图
+            Vec3 fragNormal = Np;
+            if (renderOptions.flatShading) {
+                const Vec3& a = clip[0].worldPos;
+                const Vec3& b = clip[1].worldPos;
+                const Vec3& c = clip[2].worldPos;
+                fragNormal = normalize(crossProduct(b - a, c - a));
+                // 面法线与顶点法线方向保持一致，避免绕序导致法线朝内
+                if (fragNormal * Np < 0.0) {
+                    fragNormal = fragNormal * -1.0;
+                }
+            } else if (renderOptions.useNormalMap) {
+                fragNormal = material.getNormalMap().calculateNormal(clip, Np, fragTextureUV);
+            }
             // 记录最终可见片元的几何属性，供后续屏幕空间效果（如 SSAO）使用
             gBuffer.setNormal(x, y, fragNormal);
             gBuffer.setDepth(x, y, ndcZ);
-            
-            //TGAColor fragColor = texture.sample(fragTextureUV);
-            TGAColor fragColor = material.getDiffuseMap().sample(fragTextureUV);
+
+            // 阶段 4 不采样贴图，用基础色；阶段 5 起使用 diffuse 贴图
+            TGAColor fragColor;
+            if (renderOptions.useDiffuseMap) {
+                fragColor = material.getDiffuseMap().sample(fragTextureUV);
+            } else {
+                auto channel = [](double v) {
+                    return static_cast<unsigned char>(std::clamp(v * 255.0, 0.0, 255.0));
+                };
+                fragColor = TGAColor{
+                    channel(renderOptions.baseColor.z),
+                    channel(renderOptions.baseColor.y),
+                    channel(renderOptions.baseColor.x),
+                    255
+                };
+            }
 
             // 第 4 个参数是屏幕像素坐标：phongShader 用它查 SSAO 模糊贴图
             Vec3 lightColor = pShader. calculateLight (TGAcamera, fragNormal, fragWorld, Vec2(x, y), isShadow);

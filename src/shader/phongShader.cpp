@@ -9,8 +9,15 @@ phongShader& phongShader::operator=(const phongShader& other) {
         normalMatrix = other.normalMatrix;
         color = other.color;
         render = other.render;
+        useSpecular = other.useSpecular;
+        useSSAO = other.useSSAO;
     }
     return *this;
+}
+
+void phongShader::setRenderOptions(bool specular, bool ssao) {
+    useSpecular = specular;
+    useSSAO = ssao;
 }
 
 void phongShader::setShadow(const IShader* shadow) {
@@ -21,7 +28,8 @@ void phongShader::setShadow(const IShader* shadow) {
 Vec3 phongShader::calculateLight(camera& camera, Vec3 normalVec, Vec3 fragmentVec, Vec2 screenPos, bool isShadow){
     // isShadow 为 true 表示被遮挡，此时只保留环境光，不能把它当成“加漫反射”的条件
     double shadowFlag = isShadow ? 1:0;
-    double SSAO = render.getBlur(screenPos);   // 屏幕坐标查 SSAO 模糊图
+    // 关闭 SSAO 的阶段直接用 1.0，避免读取未计算的 AO 数据
+    double SSAO = useSSAO ? render.getBlur(screenPos) : 1.0;
 
     normalVec = normalMatrix * normalVec;
     normalVec = normalize(normalVec);
@@ -38,7 +46,7 @@ Vec3 phongShader::calculateLight(camera& camera, Vec3 normalVec, Vec3 fragmentVe
 
     // 只有光照正面（N·L > 0）时反射才有意义，否则跳过镜面项避免背面假高光
     Vec3 Specular(0, 0, 0);
-    if (diffuseFactor > 0.0) {
+    if (useSpecular && diffuseFactor > 0.0) {
         Vec3 ReflectVec = 2*normalVec*diffuseFactor - LightVec;
         Vec3 ViewVec = normalize(camera.getPosition() - fragmentVec);
         Specular = material.Ks.mul(light.getSpecular())

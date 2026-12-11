@@ -2,6 +2,7 @@
 #include "camera/camera.h"
 #include "model/model.h"
 #include "pipeline/rasterize.h"
+#include "render/renderOptions.h"
 #include "texture/RenderTarget.h"
 #include "render/renderer.h"
 #include "scene/scene.h"
@@ -15,6 +16,7 @@ class Render {
         int height;
         Buffer zBuffer;        // 所有模型共用的深度缓冲
         rasterize rasterizer;  // 光栅化管线
+        RenderOptions options; // 当前帧的分阶段渲染开关
         
 
         // 统计所有模型在相机空间的深度范围，保证多模型使用同一套深度映射
@@ -33,6 +35,9 @@ class Render {
         Render(int width, int height);
 
         // 把整个场景渲染到帧缓冲
-        void render(const Scene& scene, camera& cam, TGAImage& framebuffer);
+        // options 控制贴图/法线贴图/阴影/SSAO/平面着色等效果开关，
+        // 默认全部开启，与原完整渲染行为一致
+        void render(const Scene& scene, camera& cam, TGAImage& framebuffer,
+                    const RenderOptions& renderOptions = RenderOptions{});
 
 };

@@ -22,6 +22,8 @@ private:
     renderer& render;
     mat<3,3,double> normalMatrix = model.getNormalMatrix();
     TGAColor color = {};
+    bool useSpecular = true;  // 阶段 5-1 起关闭高光，只保留 diffuse 材质
+    bool useSSAO = true;      // 阶段 6 之前关闭 SSAO
 
 public:
     phongShader(const Model &model, renderer& render) : IShader(model), model(model), render(render) {}
@@ -29,6 +31,8 @@ public:
     // 保证 rasterizeSetPhongShader 能够正常赋值使用。
     phongShader& operator=(const phongShader& other);
     void setShadow(const IShader* shadow);
+    // 分阶段渲染开关：高光与 SSAO 是否参与光照
+    void setRenderOptions(bool specular, bool ssao);
 
     std::pair<bool,TGAColor> fragment(const Vec3 bar) const;
 

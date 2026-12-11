@@ -13,7 +13,11 @@
 Render::Render(int width, int height)
     : width(width), height(height), zBuffer(width, height), rasterizer() {}
 
-void Render::render(const Scene& scene, camera& cam, TGAImage& framebuffer) {
+void Render::render(const Scene& scene, camera& cam, TGAImage& framebuffer,
+                    const RenderOptions& renderOptions) {
+    // 保存本帧的效果开关，prepare/draw 阶段统一使用
+    options = renderOptions;
+
     // 每次渲染前清空深度缓冲，并重置深度范围
     zBuffer.clear();
     zBuffer.setNearPlane(std::numeric_limits<float>::max());
@@ -22,7 +26,7 @@ void Render::render(const Scene& scene, camera& cam, TGAImage& framebuffer) {
     // 先统计整个场景的深度范围，再逐个模型渲染
     computeDepthRange(scene, cam);
 
-    // 阴影贴图必须在使用前一次性建好，否则第一个模型无法接收后面模型的阴影
+    // 光源与阴影贴图一起准备；关闭阴影时 prepareScene 内部只设置光源
     prepareScene(scene);
 
     // 深度缓冲只在渲染前同步一次：若每个模型都重新同步，
@@ -30,17 +34,19 @@ void Render::render(const Scene& scene, camera& cam, TGAImage& framebuffer) {
     rasterizer.rasterizeSetZbuffer(zBuffer);
 
     // 第一遍：G-Buffer 预渲染。SSAO 需要整屏可见片元的几何信息，
-    // 所以和 shadow map 一样必须先跑完；clear 只对第一个模型为 true
-    bool clearGBuffer = true;
-    for (const Model& model : scene.getModels()) {
-        prepare(model, cam);
-        rasterizer.rasterize_gBufferPass(model, model.getMaterial(), clearGBuffer);
-        clearGBuffer = false;
-    }
+    // 所以和 shadow map 一样必须先跑完；关闭 SSAO 时整遍跳过
+    if (options.useSSAO) {
+        bool clearGBuffer = true;
+        for (const Model& model : scene.getModels()) {
+            prepare(model, cam);
+            rasterizer.rasterize_gBufferPass(model, model.getMaterial(), clearGBuffer);
+            clearGBuffer = false;
+        }
 
-    // 基于完整 G-Buffer 计算 SSAO，结果写进 rasterizer 内部的 renderer；
-    // 正式着色时 phongShader 会从同一份数据读取模糊后的 AO
-    rasterizer.rasterize_SSAO();
+        // 基于完整 G-Buffer 计算 SSAO，结果写进 rasterizer 内部的 renderer；
+        // 正式着色时 phongShader 会从同一份数据读取模糊后的 AO
+        rasterizer.rasterize_SSAO();
+    }
 
     // 第二遍：正式着色
     for (const Model& model : scene.getModels()) {
@@ -77,7 +83,14 @@ void Render::prepareScene(const Scene& scene) {
     // 光源由整个场景共享；放在相机上前方（相机在 (-1,0,2)），
     // 让朝向相机的正面受光，同时保留一点侧光角度产生明暗层次
     Light light;
-    light.setLight(Vec3(0.2, 2.0, 3.5), Vec3(0.7, 0.7, 0.7), Vec3(1.0, 1.0, 1.0), Vec3(1.0, 1.0, 1.0));
+    light.setLight(options.lightPosition, Vec3(0.7, 0.7, 0.7), Vec3(1.0, 1.0, 1.0), Vec3(1.0, 1.0, 1.0));
+
+    // 关闭阴影的阶段只需要光源本身，后面的投影与 shadow map 全部跳过
+    if (!options.useShadow) {
+        rasterizer.rasterizeSetLight(light);
+        return;
+    }
+
     light.setType("spot");          // 初始化光源投影矩阵，否则 lightSpaceMatrix 全为零
     light.setTarget(Vec3(0, 0, 0)); // 光源朝向模型中心，避免默认方向偏离模型
     light.initLightView();
@@ -126,6 +139,8 @@ void Render::prepare(const Model& model, camera& cam) {
     // 着色器持有 rasterize 内部的 renderer 引用，保证和 SSAO 读写同一份数据
     phongShader shader(model, rasterizer.getRenderer());
     rasterizer.rasterizeSetPhongShader(shader);
+    // 着色器被重新赋值后，同步本帧的效果开关（高光/SSAO 等）
+    rasterizer.rasterizeSetRenderOptions(options);
 
     rasterizer.rasterizeSetModel(model);
     rasterizer.rasterizeSetCamera(cam);
@@ -133,10 +148,6 @@ void Render::prepare(const Model& model, camera& cam) {
 }
 
 void Render::draw(const Model& model, TGAImage& framebuffer) {
-    // 只看数量不够——如果某个字段读错位，数量仍然可能对，但坐标会整体错掉
-    Vec3 firstVert = model.vertV(0);
-    std::cout << "第一个顶点：" << firstVert.x << " " << firstVert.y << " " << firstVert.z << std::endl;
-
     // 遍历模型里的每个三角形面
     // face(i) 返回的是 3 个“顶点下标”，不是坐标；
     // 必须再用 vert(下标) 查表，才能拿到真正的 3D 坐标

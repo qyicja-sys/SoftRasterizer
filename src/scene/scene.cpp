@@ -49,10 +49,11 @@ void Scene::loadModel(const std::string& path, Vec3 position, Vec3 rotation, Vec
         }
     }
 
-    // 优先使用物体空间法线贴图，没有时回退到切线空间法线贴图
-    std::string normalPath = findTexture(path, "_nm.tga");
+    // Texture::calculateNormal 按切线空间（TBN）处理法线贴图，
+    // 因此优先使用切线空间版本；物体空间版本只在没有切线版本时回退
+    std::string normalPath = findTexture(path, "_nm_tangent.tga");
     if (normalPath.empty()) {
-        normalPath = findTexture(path, "_nm_tangent.tga");
+        normalPath = findTexture(path, "_nm.tga");
     }
     if (!normalPath.empty()) {
         Texture normalTexture;
