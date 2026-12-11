@@ -34,6 +34,8 @@ add_executable(SoftRasterizer
     src/model/model.cpp
     src/scene/scene.cpp           # 场景：模型加载与管理
     src/render/render.cpp         # 渲染器：场景的完整绘制流程
+    src/demo/stageRenderer.cpp     # 多阶段演示：画线与无变换模型图
+    src/demo/demoRunner.cpp        # 多阶段演示：命令行入口与图片输出
     src/render/renderer.cpp       # 离屏渲染数据：AO/模糊结果
     src/buffer/buffer.cpp          # 深度缓冲实现
     src/buffer/gbuffer.cpp        # G-Buffer 实现：屏幕可见片元的几何属性
@@ -51,8 +53,7 @@ add_executable(SoftRasterizer
     src/shader/phongShader.cpp    # Phong 光照着色器
     src/shader/shadowShader.cpp   # 阴影着色器
     src/AO/SSAO/SSAO.cpp          # 屏幕空间环境光遮蔽：AO 计算与模糊
-    # src/video/videoWriter.cpp  # 暂时不参与构建：GCC 8.1 + mingw-w64 的 <filesystem> 编译不过，
-                                 # 且 main.cpp 目前未使用视频输出
+    src/video/videoWriter.cpp      # 视频输出：通过管道调用 ffmpeg
 )
 
 # 7. 为可执行文件指定私有头文件路径

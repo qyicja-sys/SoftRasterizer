@@ -1,5 +1,6 @@
 #include "tgaimage.h"
 #include "camera/camera.h"
+#include "demo/demoRunner.h"
 #include "render/render.h"
 #include "scene/scene.h"
 
@@ -12,7 +13,12 @@ constexpr TGAColor background = {177, 195, 209, 255};
 constexpr int width  = 1024;
 constexpr int height = 1024;
 
-int main() {
+int main(int argc, char** argv) {
+    // 带参数时进入多阶段演示；不带参数保持原有的单帧场景渲染
+    if (argc > 1) {
+        return demo::runCommandLine(argc, argv);
+    }
+
     // 1. 创建帧缓冲，并用浅米灰填满背景
     TGAImage framebuffer(width, height, TGAImage::RGB);
     framebuffer.clear(background);
