@@ -11,15 +11,13 @@
 #include <vector>
 
 Render::Render(int width, int height)
-    : width(width), height(height), zBuffer(width, height), rasterizer(), aoTexture(width, height), blurTexture(width, height) {}
+    : width(width), height(height), zBuffer(width, height), rasterizer() {}
 
 void Render::render(const Scene& scene, camera& cam, TGAImage& framebuffer) {
     // 每次渲染前清空深度缓冲，并重置深度范围
     zBuffer.clear();
     zBuffer.setNearPlane(std::numeric_limits<float>::max());
     zBuffer.setFarPlane(0.0f);
-    // G-Buffer 每帧只清空一次，多个模型累积写入同一屏
-    rasterizer.rasterizeClearGBuffer();
 
     // 先统计整个场景的深度范围，再逐个模型渲染
     computeDepthRange(scene, cam);
@@ -31,6 +29,20 @@ void Render::render(const Scene& scene, camera& cam, TGAImage& framebuffer) {
     // 会把前一个模型写入的深度覆盖掉，后渲染的模型就会盖住先渲染的模型
     rasterizer.rasterizeSetZbuffer(zBuffer);
 
+    // 第一遍：G-Buffer 预渲染。SSAO 需要整屏可见片元的几何信息，
+    // 所以和 shadow map 一样必须先跑完；clear 只对第一个模型为 true
+    bool clearGBuffer = true;
+    for (const Model& model : scene.getModels()) {
+        prepare(model, cam);
+        rasterizer.rasterize_gBufferPass(model, model.getMaterial(), clearGBuffer);
+        clearGBuffer = false;
+    }
+
+    // 基于完整 G-Buffer 计算 SSAO，结果写进 rasterizer 内部的 renderer；
+    // 正式着色时 phongShader 会从同一份数据读取模糊后的 AO
+    rasterizer.rasterize_SSAO();
+
+    // 第二遍：正式着色
     for (const Model& model : scene.getModels()) {
         prepare(model, cam);
         draw(model, framebuffer);
@@ -110,7 +122,8 @@ void Render::prepareScene(const Scene& scene) {
 void Render::prepare(const Model& model, camera& cam) {
     // 每个模型材质不同，需要独立的 Phong 着色器；
     // 阴影贴图已在 prepareScene 中建好，这里不能再重建
-    phongShader shader(model);
+    // 着色器持有 rasterize 内部的 renderer 引用，保证和 SSAO 读写同一份数据
+    phongShader shader(model, rasterizer.getRenderer());
     rasterizer.rasterizeSetPhongShader(shader);
 
     rasterizer.rasterizeSetModel(model);
@@ -127,7 +140,7 @@ void Render::draw(const Model& model, TGAImage& framebuffer) {
     // face(i) 返回的是 3 个“顶点下标”，不是坐标；
     // 必须再用 vert(下标) 查表，才能拿到真正的 3D 坐标
     for (int i = 0; i < model.nfaces_V(); i++) {
-        phongShader shader(model);
+        phongShader shader(model, rasterizer.getRenderer());
         const std::array<int, 3> modelFace = model.faceVert(i);       // 顶点下标
         const std::array<int, 3> modelNormalFace = model.faceNormal(i); // 法线下标
         const std::array<int, 3> modelTexFace = model.faceTex(i);     // 纹理坐标下标
@@ -162,10 +175,4 @@ void Render::draw(const Model& model, TGAImage& framebuffer) {
 
 
 //---------------------------------------------------------------------------------------------------------
-void Render::setAO(Vec2 uv,double AO){
-    aoTexture.set(uv, AO);
-}
 
-const double& Render::getAO(Vec2 uv) const{
-    return aoTexture.get(uv);
-}

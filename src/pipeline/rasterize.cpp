@@ -1,4 +1,5 @@
 #include "rasterize.h"
+#include "AO/SSAO/SSAO.h"
 #include "geometry/matrix/matrix.h"
 #include "camera/camera.h"
 #include "clipper.h"
@@ -9,6 +10,7 @@
 #include "model/model.h"
 #include "geometry/vec/Vec.h"
 #include <algorithm>
+#include <cstdlib>
 #include <iostream>
 #include <vector>
 #include <cmath>
@@ -81,10 +83,23 @@ void rasterize::rasterizeInit(camera& camera, int width, int height){
     TGAviewPort.setHeight(height);
     TGAviewPort.setViewPort();
 
+    // G-Buffer 预渲染使用独立深度缓冲；尺寸不变时保留已有数据，
+    // 这样正式着色前的第二次 rasterizeInit 不会清掉 SSAO 结果
+    if (gDepth.getWidth() != width || gDepth.getHeight() != height){
+        gDepth = Buffer(width, height);
+        renderT = renderer(width, height);  // SSAO 与着色器共用的 AO/模糊缓冲区
+    }
+
+    // 纯视图矩阵（不含模型矩阵）：G-Buffer 保存的是世界坐标，
+    // 恢复与 SSAO 投影都只应使用相机视图，不能混入模型变换
+    modelView viewOnly;
+    viewOnly.lookat(camera);
+    viewMatrix = viewOnly.getModelViewMatrix();
+
     // 屏幕空间 -> 世界空间的恢复矩阵：每个模型只需算一次，
     // 片元位置由 GBuffer 用它从屏幕坐标和 NDC 深度重建
     gBuffer.resize(width, height);
-    mat<4,4,double> worldToScreen = TGAviewPort.getViewPortMatrix() * TGAperspective.getPerspectiveMatrix() * TGAmodelView.getModelViewMatrix();
+    mat<4,4,double> worldToScreen = TGAviewPort.getViewPortMatrix() * TGAperspective.getPerspectiveMatrix() * viewMatrix;
     gBuffer.setRecoveryMatrix(worldToScreen.inverse());
 }
 
@@ -216,6 +231,139 @@ void rasterize::rasterize_shadowMap(const Model& model, bool clear){
     }
 }
 
+// G-Buffer 预渲染：与正式着色共用同样的投影、背面剔除和深度测试，
+// 但不计算颜色，只把可见片元的位置/法线/深度写进 G-Buffer。
+// SSAO 依赖整屏 G-Buffer，因此必须先于正式着色执行（与 shadow map 同理）。
+void rasterize::rasterize_gBufferPass(const Model& model, const Material& material, bool clear){
+    if (clear){
+        gBuffer.clear();
+        gDepth.clear();
+    }
+
+    const mat<4,4,double> viewPort = TGAviewPort.getViewPortMatrix();
+    const mat<4,4,double> modelMatrix = model.getModelMatrix();
+    const mat<3,3,double> normalMatrix = model.getNormalMatrix();
+
+    // 深度映射与 rasterize_colorMap 保持一致
+    const double N = zBuffer.getNearPlane();
+    const double F = zBuffer.getFarPlane();
+    const double A = (N + F) / (F - N);
+    const double B = -2 * N * F / (F - N);
+
+    for (int i = 0; i < model.nfaces_V(); i++){
+        const std::array<int,3> modelFace = model.faceVert(i);
+        const std::array<int,3> modelNormalFace = model.faceNormal(i);
+        const std::array<int,3> modelTexFace = model.faceTex(i);
+
+        // 先按 Render::draw 的规则把三角形变换到裁剪空间
+        std::vector<Vertex> polygon;
+        for (int j = 0; j < 3; j++){
+            int vIndex = modelFace.at(j);
+            Vec3 world = (modelMatrix * model.vertV(vIndex).toVec4()).toVec3();
+            Vec3 normal = normalMatrix * model.vertN(modelNormalFace.at(j));
+            Vec4 modelPos = model.vertV(vIndex).toVec4();
+            Vec4 clipPos = rasterizeGetClipVec(modelPos);
+            polygon.push_back(Vertex{clipPos, model.vertN(modelNormalFace.at(j)),
+                                     model.vertT(modelTexFace.at(j)), world, normal});
+        }
+
+        // 视锥裁剪后重新三角化，避免跨近平面的顶点产生错误投影
+        clipper clip;
+        clip.isClipped(polygon);
+        const std::vector<std::vector<Vertex>> faces = clip.triangulation();
+
+        for (const std::vector<Vertex>& tri : faces){
+            if (tri.size() < 3) continue;
+
+            Vec4 p[3];
+            Vec3 n[3];
+            Vec2 uv[3];
+            for (int j = 0; j < 3; j++){
+                p[j] = tri[j].position;
+                n[j] = tri[j].normalPos;
+                uv[j] = tri[j].textureUV;
+            }
+
+            Vec2 screen[3];
+            double w[3];
+            for (int j = 0; j < 3; j++){
+                screen[j] = (viewPort * (p[j] / p[j].w)).getScreenCoord();
+                w[j] = p[j].w;
+            }
+
+            // 背面剔除与绕向统一，规则与 rasterize_colorMap 完全一致
+            mat<3,3> ABC = {{{screen[0].x, screen[0].y, 1.}, {screen[1].x, screen[1].y, 1.}, {screen[2].x, screen[2].y, 1.}}};
+            if (ABC.determinant() > -1) continue;
+            std::swap(screen[1], screen[2]);
+            std::swap(w[1], w[2]);
+            std::swap(n[1], n[2]);
+            std::swap(uv[1], uv[2]);
+
+            double triangle_area = signed_triangle_area(screen[0].x, screen[0].y, screen[1].x, screen[1].y, screen[2].x, screen[2].y);
+            if (std::fabs(triangle_area) < 1e-6) continue;
+
+            auto [bbminx,bbmaxx] = std::minmax({screen[0].x, screen[1].x, screen[2].x});
+            auto [bbminy,bbmaxy] = std::minmax({screen[0].y, screen[1].y, screen[2].y});
+            int minx = std::max(0, static_cast<int>(bbminx));
+            int maxx = std::min(gBuffer.getWidth() - 1, static_cast<int>(bbmaxx));
+            int miny = std::max(0, static_cast<int>(bbminy));
+            int maxy = std::min(gBuffer.getHeight() - 1, static_cast<int>(bbmaxy));
+
+            bool istopleft1 = isTopLeft(screen[0], screen[1]);
+            bool istopleft2 = isTopLeft(screen[1], screen[2]);
+            bool istopleft3 = isTopLeft(screen[2], screen[0]);
+
+#pragma omp parallel for
+            for (int x = minx; x <= maxx; x++){
+                for (int y = miny; y <= maxy; y++){
+                    double E0 = line_function(x, y, screen[0].x, screen[0].y, screen[1].x, screen[1].y);
+                    double E1 = line_function(x, y, screen[1].x, screen[1].y, screen[2].x, screen[2].y);
+                    double E2 = line_function(x, y, screen[2].x, screen[2].y, screen[0].x, screen[0].y);
+                    if (!(insideEdge(E0, istopleft1) && insideEdge(E1, istopleft2) && insideEdge(E2, istopleft3))) continue;
+
+                    double alpha = signed_triangle_area(x, y, screen[1].x, screen[1].y, screen[2].x, screen[2].y) / triangle_area;
+                    double beta  = signed_triangle_area(x, y, screen[2].x, screen[2].y, screen[0].x, screen[0].y) / triangle_area;
+                    double gamma = signed_triangle_area(x, y, screen[0].x, screen[0].y, screen[1].x, screen[1].y) / triangle_area;
+
+                    double invW = alpha / w[0] + beta / w[1] + gamma / w[2];
+                    double ndcZ = A + B * invW;
+                    unsigned char z = static_cast<unsigned char>(
+                        std::clamp((ndcZ + 1.0) * 0.5 * 254.0, 0.0, 254.0));
+                    // 预渲染使用独立深度缓冲，不能动正式渲染的 zBuffer
+                    if (!gDepth.testAndSet(x, y, z)) continue;
+
+                    // 法线与纹理坐标按透视校正插值，保证与着色阶段取到同一个片元
+                    Vec3 Np = normalize((alpha * n[0] / w[0] + beta * n[1] / w[1] + gamma * n[2] / w[2]) / invW);
+                    Vec2 texUV = (alpha * uv[0] / w[0] + beta * uv[1] / w[1] + gamma * uv[2] / w[2]) / invW;
+                    Vec3 fragNormal = material.getNormalMap().calculateNormal(tri, Np, texUV);
+
+                    gBuffer.setPosition(x, y, ndcZ);
+                    gBuffer.setNormal(x, y, fragNormal);
+                    gBuffer.setDepth(x, y, ndcZ);
+                }
+            }
+        }
+    }
+}
+
+// SSAO 预渲染：基于完整 G-Buffer 计算环境光遮蔽，模糊后写入内部 renderer。
+// 和 shadow map 一样属于提前渲染，必须在正式着色之前跑完，
+// 这样 phongShader 在着色时才能读到本帧的模糊 AO。
+void rasterize::rasterize_SSAO(){
+    const int width = gBuffer.getWidth();
+    const int height = gBuffer.getHeight();
+    if (width <= 0 || height <= 0) return;
+
+    // 复用 SSAO 类：G-Buffer 与本管线共用，矩阵与 G-Buffer 使用同一套
+    SSAO ssao(renderT, gBuffer, width, height);
+    ssao.calculateAO(viewMatrix, TGAperspective.getPerspectiveMatrix(), TGAviewPort.getViewPortMatrix());
+    ssao.GaussianBlur();
+}
+
+renderer& rasterize::getRenderer(){
+    return renderT;
+}
+
 void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& material, TGAImage& framebuffer){
     // 光源由 pipeline 统一持有，渲染前同步给 shader 供光照/阴影计算使用
     pShader.setLight(light);
@@ -311,7 +459,8 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
             //TGAColor fragColor = texture.sample(fragTextureUV);
             TGAColor fragColor = material.getDiffuseMap().sample(fragTextureUV);
 
-            Vec3 lightColor = pShader. calculateLight (TGAcamera, fragNormal, fragWorld, isShadow);
+            // 第 4 个参数是屏幕像素坐标：phongShader 用它查 SSAO 模糊贴图
+            Vec3 lightColor = pShader. calculateLight (TGAcamera, fragNormal, fragWorld, Vec2(x, y), isShadow);
             // 逐通道乘光照颜色，并裁剪到 [0,255]（bgra: 0=B, 1=G, 2=R）
             auto toByte = [](double v){ return static_cast<unsigned char>(std::clamp(v, 0.0, 255.0)); };
             TGAColor finalColor = {

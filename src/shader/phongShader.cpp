@@ -8,6 +8,7 @@ phongShader& phongShader::operator=(const phongShader& other) {
         shader = other.shader;
         normalMatrix = other.normalMatrix;
         color = other.color;
+        render = other.render;
     }
     return *this;
 }
@@ -17,9 +18,10 @@ void phongShader::setShadow(const IShader* shadow) {
 }
 
 
-Vec3 phongShader::calculateLight(camera& camera, Vec3 normalVec, Vec3 fragmentVec, bool isShadow){
+Vec3 phongShader::calculateLight(camera& camera, Vec3 normalVec, Vec3 fragmentVec, Vec2 screenPos, bool isShadow){
     // isShadow 为 true 表示被遮挡，此时只保留环境光，不能把它当成“加漫反射”的条件
     double shadowFlag = isShadow ? 1:0;
+    double SSAO = render.getBlur(screenPos);   // 屏幕坐标查 SSAO 模糊图
 
     normalVec = normalMatrix * normalVec;
     normalVec = normalize(normalVec);
@@ -42,7 +44,7 @@ Vec3 phongShader::calculateLight(camera& camera, Vec3 normalVec, Vec3 fragmentVe
         Specular = material.Ks.mul(light.getSpecular())
                  * pow(std::max(0.0, ReflectVec*ViewVec), material.Ns);
     }
-    return Ambient + (1-shadowFlag)*(Diffuse + Specular);
+    return SSAO*Ambient + (1-shadowFlag)*(Diffuse + Specular);
 }
 
 Vec4 phongShader::vertex(const int vert, rasterize& TGArasterize) const {

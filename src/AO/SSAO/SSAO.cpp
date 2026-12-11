@@ -1,45 +1,89 @@
 #include "SSAO.h"
+#include <algorithm>
+#include <cstdlib>
 
-SSAO::SSAO(Render& render, GBuffer gBuffer, TangentSpace tangentSpaceBuffer)
-    : render(render), gBuffer(gBuffer), tangentSpaceBuffer(tangentSpaceBuffer) {}
-
-//生成采样方向向量
-std::vector<Vec3> SSAO::calculateKernelScale(){
-    std::vector<Vec3> samples;
-    for(int i = 1;i <= sampleCount;i++){
-        double r = (double)rand() / RAND_MAX;//随机长度
-
-        //随机方向
-        double x = 2.0 * rand() / RAND_MAX - 1.0;
-        double y = 2.0 * rand() / RAND_MAX - 1.0;
-        double z = (double)rand() / RAND_MAX;
-        Vec3 sample = normalize(Vec3(x,y,z)) * r;
-
-        //使采样点集中在片元附件
-        double s = lerp(0.1,1.0,pow(i*1.0/sampleCount,2));
-        sample = sample * s;
-        samples.push_back(sample);
-    }
-
-    return samples;
+namespace {
+constexpr int kSampleCount = 16;  // 每像素采样数
+constexpr double kRadius = 0.5;   // 世界空间采样半径
+constexpr double kBias = 0.02;    // NDC 深度比较偏移，抑制自遮挡
 }
 
-void SSAO::calculateAO(Vec2 uv, perspective& projection, viewPort& viewPortMatrix){
-    Vec3 position = gBuffer.getPosition(uv.x,uv.y);
-    mat<3,3,double> tbn = tangentSpaceBuffer.TBN;
-    std::vector<Vec3> samples = calculateKernelScale();
-    int count = 0;
+SSAO::SSAO(renderer& render, GBuffer& gBuffer, int width, int height)
+    : width(width), height(height), render(render), gBuffer(gBuffer){
+    // 半球采样核只生成一次：方向随机，长度随 i 增大逐渐靠近片元
+    for (int i = 0; i < kSampleCount; i++){
+        Vec3 s(2.0 * std::rand() / RAND_MAX - 1.0,
+               2.0 * std::rand() / RAND_MAX - 1.0,
+               (double)std::rand() / RAND_MAX);
+        if (s.magnitude() < 1e-6) s = Vec3(0, 0, 1);
+        s = normalize(s) * ((double)std::rand() / RAND_MAX);
+        double t = i / (double)kSampleCount;
+        kernel.push_back(s * (0.1 + 0.9 * t * t));
+    }
+}
 
-    for(int i = 0;i < sampleCount;i++){
-        Vec3 pi = position + tbn * samples[i];
-        Vec4 clip = projection.getPerspectiveMatrix() * pi.toVec4();
-        Vec4 ndc = clip / clip.w;
-        Vec2 screen = (viewPortMatrix.getViewPortMatrix() * ndc).getScreenCoord();
-        if(pi.z < gBuffer.getDepth(screen.x,screen.y)-bias){
-            count++;
+SSAO::~SSAO() = default;
+
+// 由归一化法线构造一组正交基（T、B 与 N 两两垂直）
+void SSAO::buildBasis(const Vec3& N, Vec3& T, Vec3& B) const{
+    Vec3 helper = std::fabs(N.z) < 0.999 ? Vec3(0, 0, 1) : Vec3(1, 0, 0);
+    T = normalize(crossProduct(helper, N));
+    B = crossProduct(N, T);
+}
+
+// 逐像素计算 AO：把半球采样点转到世界空间，再投影回屏幕与 G-Buffer 深度比较
+void SSAO::calculateAO(const mat<4,4,double>& viewMatrix,
+                       const mat<4,4,double>& projectionMatrix,
+                       const mat<4,4,double>& viewPortMatrix){
+    if (width <= 0 || height <= 0) return;
+
+    // AO 先全部置 1：背景或没有片元的像素保持“不受遮蔽”
+    for (int y = 0; y < height; y++){
+        for (int x = 0; x < width; x++){
+            render.setAO(Vec2(x, y), 1.0);
         }
     }
 
-    double AO = 1 - count / (double)sampleCount;
-    render.setAO(uv, AO);
+#pragma omp parallel for
+    for (int y = 0; y < height; y++){
+        for (int x = 0; x < width; x++){
+            Vec3 P = gBuffer.getPosition(x, y);
+            Vec3 N = gBuffer.getNormal(x, y);
+            if (N.magnitude() < 1e-6) continue;  // 背景像素没有法线
+            N = normalize(N);
+
+            Vec3 T, B;
+            buildBasis(N, T, B);
+
+            int occluded = 0;
+            for (int i = 0; i < kSampleCount; i++){
+                Vec3 samplePos = P + (T * kernel[i].x + B * kernel[i].y + N * kernel[i].z) * kRadius;
+                Vec4 clip = projectionMatrix * (viewMatrix * samplePos.toVec4());
+                if (clip.w <= 0) continue;  // 采样点落到相机后方
+                Vec4 ndc = clip / clip.w;
+                Vec2 screen = (viewPortMatrix * ndc).getScreenCoord();
+                // 采样点深度小于该像素记录的可见深度，说明被场景几何遮挡
+                if (ndc.z < gBuffer.getDepth((int)screen.x, (int)screen.y) - kBias) occluded++;
+            }
+
+            render.setAO(Vec2(x, y), 1.0 - occluded / (double)kSampleCount);
+        }
+    }
+}
+
+// 高斯模糊 AO 贴图，防止噪声太多
+void SSAO::GaussianBlur(){
+    for (int y = 0; y < height; y++){
+        for (int x = 0; x < width; x++){
+            double sum = 0.0;
+            for (int i = -1; i <= 1; i++){
+                for (int j = -1; j <= 1; j++){
+                    int nx = std::clamp(x + i, 0, width - 1);
+                    int ny = std::clamp(y + j, 0, height - 1);
+                    sum += render.getAO(Vec2(nx, ny));
+                }
+            }
+            render.setBlur(Vec2(x, y), sum / 9.0);
+        }
+    }
 }

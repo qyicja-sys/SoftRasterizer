@@ -1,32 +1,30 @@
 #pragma once
 #include "buffer/gbuffer.h"
-#include "Vec.h"
-#include "matrix/matrix.h"
-#include "perspective.h"
-#include "viewPort.h"
-#include "TangentSpace.h"
-#include "utility.h"
-#include "render/render.h"
+#include "geometry/vec/Vec.h"
+#include "geometry/matrix/matrix.h"
+#include "render/renderer.h"
 #include <vector>
-#include <cmath>
 
+// 屏幕空间环境光遮蔽：基于 G-Buffer 逐像素计算 AO，再高斯模糊。
+// 结果写入外部 renderer，必须在正式着色前调用（着色器会读取模糊后的 AO）。
 class SSAO{
     private:
-        Render& render;   // 引用外部已创建的渲染器，不必持有副本
-        GBuffer gBuffer;
-        TangentSpace tangentSpaceBuffer;
+        int width, height;
+        renderer& render;          // 与着色器共享的 AO/模糊缓冲区
+        GBuffer& gBuffer;          // 只读引用，避免整屏数据拷贝
+        std::vector<Vec3> kernel;  // 半球采样核，构造时生成一次
 
-        int sampleCount = 16;//采样点数量
-        double radius = 0.1f;//采样半径
-        double bias = 0.3;
-        //mat<4,4,double> viewMatrix;
+        // 由世界法线构造正交基，把采样核从切线空间转到世界空间
+        void buildBasis(const Vec3& normal, Vec3& T, Vec3& B) const;
+
     public:
-        SSAO(Render& render, GBuffer gBuffer, TangentSpace tangentSpaceBuffer);
+        SSAO(renderer& render, GBuffer& gBuffer, int width, int height);
         ~SSAO();
 
-        void setGBuffer(const GBuffer& gBuffer);
-        void setTangentSpaceBuffer(const TangentSpace& tangentSpaceBuffer);
-
-        std::vector<Vec3> calculateKernelScale();
-        void calculateAO(Vec2 uv, perspective& projection, viewPort& viewPortMatrix);
+        // 逐像素计算 AO；view/projection/viewPort 必须与 G-Buffer 使用同一套矩阵
+        void calculateAO(const mat<4,4,double>& viewMatrix,
+                         const mat<4,4,double>& projectionMatrix,
+                         const mat<4,4,double>& viewPortMatrix);
+        // 3x3 均值模糊，抹平随机采样带来的噪点
+        void GaussianBlur();
 };

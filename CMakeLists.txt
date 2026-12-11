@@ -50,6 +50,7 @@ add_executable(SoftRasterizer
     src/shader/shader.cpp         # 着色器基类：光源、矩阵等共用实现
     src/shader/phongShader.cpp    # Phong 光照着色器
     src/shader/shadowShader.cpp   # 阴影着色器
+    src/AO/SSAO/SSAO.cpp          # 屏幕空间环境光遮蔽：AO 计算与模糊
     # src/video/videoWriter.cpp  # 暂时不参与构建：GCC 8.1 + mingw-w64 的 <filesystem> 编译不过，
                                  # 且 main.cpp 目前未使用视频输出
 )

@@ -3,6 +3,7 @@
 #include "model/model.h"
 #include "pipeline/rasterize.h"
 #include "texture/RenderTarget.h"
+#include "render/renderer.h"
 #include "scene/scene.h"
 #include "tgaimage.h"
 #include "buffer/buffer.h"
@@ -14,9 +15,7 @@ class Render {
         int height;
         Buffer zBuffer;        // 所有模型共用的深度缓冲
         rasterize rasterizer;  // 光栅化管线
-
-        renderTarget aoTexture;
-        renderTarget blurTexture;
+        
 
         // 统计所有模型在相机空间的深度范围，保证多模型使用同一套深度映射
         void computeDepthRange(const Scene& scene, camera& cam);
@@ -36,6 +35,4 @@ class Render {
         // 把整个场景渲染到帧缓冲
         void render(const Scene& scene, camera& cam, TGAImage& framebuffer);
 
-        void setAO(Vec2 uv,double AO);
-        const double& getAO(Vec2 uv) const;
 };

@@ -51,10 +51,11 @@ public:
     
 
     // 光照计算：默认返回白光（不改变片元颜色），需要光照的派生类覆盖它
-    virtual Vec3 calculateLight(camera& cam, Vec3 normalVec, Vec3 fragmentVec, bool isShadow) {
+    virtual Vec3 calculateLight(camera& cam, Vec3 normalVec, Vec3 fragmentVec, Vec2 uv, bool isShadow) {
         (void)cam;
         (void)normalVec;
         (void)fragmentVec;
+        (void)uv;
         (void)isShadow;
         return Vec3(1, 1, 1);
     }
