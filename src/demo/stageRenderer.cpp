@@ -130,6 +130,52 @@ void renderStage1(TGAImage& framebuffer) {
     }
 }
 
+// 模型空间的屏幕映射：直接映射（不经过相机），自动居中并完整入画
+struct ScreenMapping {
+    double scale = 0;
+    double centerX = 0;
+    double centerY = 0;
+    double minZ = 0;
+    double maxZ = 0;
+
+    void project(const Vec3& v, int width, int height, double& x, double& y, double& z) const {
+        // 模型空间 x 向右、y 向上；屏幕 y 向下，因此 y 取反。
+        x = width * 0.5 + (v.x - centerX) * scale;
+        y = height * 0.5 - (v.y - centerY) * scale;
+        // 相机位于 +z 方向：z 越大越近，深度值越小。
+        z = (maxZ - v.z) / (maxZ - minZ) * 254.0;
+    }
+};
+
+bool computeScreenMapping(const Model& model, int width, int height, ScreenMapping& mapping) {
+    // 统计模型包围盒：直接把模型空间坐标映射到屏幕时需要先知道实际范围
+    double minX = std::numeric_limits<double>::max();
+    double maxX = std::numeric_limits<double>::lowest();
+    double minY = std::numeric_limits<double>::max();
+    double maxY = std::numeric_limits<double>::lowest();
+    mapping.minZ = std::numeric_limits<double>::max();
+    mapping.maxZ = std::numeric_limits<double>::lowest();
+    for (int i = 0; i < model.nverts_V(); ++i) {
+        const Vec3& v = model.vertV(i);
+        minX = std::min(minX, v.x);
+        maxX = std::max(maxX, v.x);
+        minY = std::min(minY, v.y);
+        maxY = std::max(maxY, v.y);
+        mapping.minZ = std::min(mapping.minZ, v.z);
+        mapping.maxZ = std::max(mapping.maxZ, v.z);
+    }
+    if (maxX <= minX || maxY <= minY || mapping.maxZ <= mapping.minZ) {
+        return false;
+    }
+
+    // 留 10% 边距，按较小的缩放比例保证模型完整入画
+    mapping.scale = 0.8 * std::min((width - 1) / (maxX - minX),
+                                   (height - 1) / (maxY - minY));
+    mapping.centerX = (minX + maxX) * 0.5;
+    mapping.centerY = (minY + maxY) * 0.5;
+    return true;
+}
+
 bool renderStage2(TGAImage& framebuffer, const std::string& modelPath) {
     Model model;
     if (!model.load(modelPath)) {
@@ -140,35 +186,13 @@ bool renderStage2(TGAImage& framebuffer, const std::string& modelPath) {
         return false;
     }
 
-    // 统计模型包围盒：阶段 2 直接把模型空间坐标映射到屏幕，
-    // 因此需要先知道模型实际范围，才能自动居中并完整放进画面。
-    double minX = std::numeric_limits<double>::max();
-    double maxX = std::numeric_limits<double>::lowest();
-    double minY = std::numeric_limits<double>::max();
-    double maxY = std::numeric_limits<double>::lowest();
-    double minZ = std::numeric_limits<double>::max();
-    double maxZ = std::numeric_limits<double>::lowest();
-    for (int i = 0; i < model.nverts_V(); ++i) {
-        const Vec3& v = model.vertV(i);
-        minX = std::min(minX, v.x);
-        maxX = std::max(maxX, v.x);
-        minY = std::min(minY, v.y);
-        maxY = std::max(maxY, v.y);
-        minZ = std::min(minZ, v.z);
-        maxZ = std::max(maxZ, v.z);
-    }
-    if (maxX <= minX || maxY <= minY || maxZ <= minZ) {
+    const int width = framebuffer.width();
+    const int height = framebuffer.height();
+    ScreenMapping mapping;
+    if (!computeScreenMapping(model, width, height, mapping)) {
         std::cerr << "[Stage2] 模型包围盒退化，无法绘制" << std::endl;
         return false;
     }
-
-    const int width = framebuffer.width();
-    const int height = framebuffer.height();
-    // 留 10% 边距，按较小的缩放比例保证模型完整入画
-    const double scale = 0.8 * std::min((width - 1) / (maxX - minX),
-                                        (height - 1) / (maxY - minY));
-    const double centerX = (minX + maxX) * 0.5;
-    const double centerY = (minY + maxY) * 0.5;
 
     Buffer zBuffer(width, height);
     for (int i = 0; i < model.nfaces_V(); ++i) {
@@ -177,17 +201,52 @@ bool renderStage2(TGAImage& framebuffer, const std::string& modelPath) {
         double sy[3] = {};
         double sz[3] = {};
         for (int j = 0; j < 3; ++j) {
-            const Vec3& v = model.vertV(face.at(j));
-            // 模型空间 x 向右、y 向上；屏幕 y 向下，因此 y 取反。
-            sx[j] = width * 0.5 + (v.x - centerX) * scale;
-            sy[j] = height * 0.5 - (v.y - centerY) * scale;
-            // 相机位于 +z 方向：z 越大越近，深度值越小。
-            sz[j] = (maxZ - v.z) / (maxZ - minZ) * 254.0;
+            mapping.project(model.vertV(face.at(j)), width, height, sx[j], sy[j], sz[j]);
         }
         fillTriangle(sx[0], sy[0], sz[0],
                      sx[1], sy[1], sz[1],
                      sx[2], sy[2], sz[2],
                      framebuffer, zBuffer, faceColor(i));
+    }
+    return true;
+}
+
+// 阶段 8：用 Bresenham 画线算法绘制模型线框（不填充三角面）
+bool renderWireframe(TGAImage& framebuffer, const std::string& modelPath) {
+    Model model;
+    if (!model.load(modelPath)) {
+        return false;
+    }
+    if (model.nverts_V() == 0 || model.nfaces_V() == 0) {
+        std::cerr << "[Wireframe] 模型没有顶点或三角形：" << modelPath << std::endl;
+        return false;
+    }
+
+    const int width = framebuffer.width();
+    const int height = framebuffer.height();
+    ScreenMapping mapping;
+    if (!computeScreenMapping(model, width, height, mapping)) {
+        std::cerr << "[Wireframe] 模型包围盒退化，无法绘制" << std::endl;
+        return false;
+    }
+
+    const TGAColor edgeColor{220, 220, 220, 255};
+    for (int i = 0; i < model.nfaces_V(); ++i) {
+        const std::array<int, 3>& face = model.faceVert(i);
+        int sx[3] = {};
+        int sy[3] = {};
+        for (int j = 0; j < 3; ++j) {
+            double x = 0;
+            double y = 0;
+            double z = 0;
+            mapping.project(model.vertV(face.at(j)), width, height, x, y, z);
+            sx[j] = static_cast<int>(std::lround(x));
+            sy[j] = static_cast<int>(std::lround(y));
+        }
+        for (int j = 0; j < 3; ++j) {
+            const int k = (j + 1) % 3;
+            drawLine(sx[j], sy[j], sx[k], sy[k], framebuffer, edgeColor);
+        }
     }
     return true;
 }

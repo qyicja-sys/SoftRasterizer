@@ -25,6 +25,10 @@ void renderStage1(TGAImage& framebuffer);
 // 返回 false 表示模型加载失败。
 bool renderStage2(TGAImage& framebuffer, const std::string& modelPath);
 
+// 阶段 8：用 Bresenham 画线算法绘制模型线框图。
+// 返回 false 表示模型加载失败。
+bool renderWireframe(TGAImage& framebuffer, const std::string& modelPath);
+
 // 阶段 3：渲染单个子阶段的一帧。
 // zBuffer 由调用方复用，函数内部每帧清空；framebuffer 需要调用方先填好背景。
 void renderStage3Frame(TGAImage& framebuffer, const Model& model, camera& cam,
