@@ -76,6 +76,8 @@ class rasterize{
         // 暴露内部 renderer：SSAO 与所有着色器必须读写同一份 AO/模糊数据
         renderer& getRenderer();
         void rasterize_updateZBuffer(Buffer& zBuffer);
+        // 只读访问正式着色使用的那份深度缓冲：演示程序把它并排输出到视频右侧
+        const Buffer& getZBuffer() const;
         // 每帧渲染前清空 G-Buffer，多模型会累积写入同一屏
         void rasterizeClearGBuffer();
         GBuffer& getGBuffer();

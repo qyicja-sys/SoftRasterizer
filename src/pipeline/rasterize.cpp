@@ -522,6 +522,10 @@ void rasterize::rasterize_updateZBuffer(Buffer& zBuffer){
     this->zBuffer = zBuffer;
 }
 
+const Buffer& rasterize::getZBuffer() const {
+    return zBuffer;
+}
+
 void rasterize::rasterizeClearGBuffer(){
     gBuffer.clear();
 }

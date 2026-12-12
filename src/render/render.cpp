@@ -186,5 +186,10 @@ void Render::draw(const Model& model, TGAImage& framebuffer) {
 }
 
 
+const Buffer& Render::depthBuffer() const {
+    // 光栅化器内部持有 zBuffer 的副本，实际写入的深度在那里
+    return rasterizer.getZBuffer();
+}
+
 //---------------------------------------------------------------------------------------------------------
 

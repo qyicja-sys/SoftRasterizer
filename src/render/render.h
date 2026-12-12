@@ -40,4 +40,7 @@ class Render {
         void render(const Scene& scene, camera& cam, TGAImage& framebuffer,
                     const RenderOptions& renderOptions = RenderOptions{});
 
+        // 本帧渲染后的深度缓冲（8 位，255 表示背景），供演示程序输出深度视频
+        const Buffer& depthBuffer() const;
+
 };
