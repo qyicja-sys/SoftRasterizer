@@ -8,6 +8,9 @@ A software rasterizer written from scratch in C++. No OpenGL, no DirectX, no GPU
 
 <p align="center"><em>From wireframe to SSAO — the whole pipeline is implemented by hand.</em></p>
 
+<p align="center"><em>The demo code and the videos shown here are on the
+<a href="https://github.com/qyicja-sys/SoftRasterizer/tree/video-display"><code>video-display</code></a> branch.</em></p>
+
 ## Why I built this
 
 Computer graphics is the field I enjoy most, and I wanted to understand it from the inside rather than treat the GPU as a black box. Writing a rasterizer by hand is the best exercise I know: every matrix, every interpolation weight and every depth comparison has to be justified.
@@ -86,6 +89,8 @@ To be determined.
 一个用 C++ 从零实现的软件光栅化渲染器。没有 OpenGL，没有 DirectX，也没有 GPU：屏幕上的每个像素都由本仓库的代码计算得出，包括画线、三角形光栅化、深度缓冲、透视校正插值、Phong 着色、法线贴图、阴影贴图和 SSAO。
 
 ![渲染阶段展示](docs/stages-demo.gif)
+
+演示代码与视频位于 [`video-display`](https://github.com/qyicja-sys/SoftRasterizer/tree/video-display) 分支。
 
 ## 为什么做这个项目
 
