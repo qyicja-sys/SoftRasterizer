@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <iostream>
 #include <vector>
 
@@ -19,6 +18,29 @@ std::string quote(const std::string& value) {
     return "\"" + value + "\"";
 }
 }  // namespace
+
+bool ensureDirectory(const std::string& path) {
+    std::string current;
+    current.reserve(path.size());
+    for (std::size_t i = 0; i <= path.size(); ++i) {
+        const char ch = i < path.size() ? path[i] : '\0';
+        if (ch != '/' && ch != '\\' && ch != '\0') {
+            current.push_back(ch);
+            continue;
+        }
+        // 跳过 "D:" 这类驱动器前缀，它本身不是可创建目录
+        if (!current.empty() && current.back() != ':') {
+            if (!CreateDirectoryA(current.c_str(), nullptr) &&
+                GetLastError() != ERROR_ALREADY_EXISTS) {
+                return false;
+            }
+        }
+        if (ch != '\0') {
+            current.push_back(ch);
+        }
+    }
+    return true;
+}
 
 VideoWriter::VideoWriter(const Config& config) : config(config) {}
 
@@ -60,22 +82,20 @@ bool VideoWriter::open() {
     }
 
     // ffmpeg 不会自动创建父目录，这里先保证输出目录存在
-    const std::filesystem::path outputPath(config.outputPath);
-    if (outputPath.has_parent_path()) {
-        std::error_code ec;
-        std::filesystem::create_directories(outputPath.parent_path(), ec);
-        if (ec) {
-            std::cerr << "[VideoWriter] 无法创建输出目录：" << outputPath.parent_path().string()
-                      << "，" << ec.message() << std::endl;
+    const std::size_t separator = config.outputPath.find_last_of("/\\");
+    if (separator != std::string::npos && separator > 0) {
+        const std::string parent = config.outputPath.substr(0, separator);
+        if (!ensureDirectory(parent)) {
+            std::cerr << "[VideoWriter] 无法创建输出目录：" << parent << std::endl;
             return false;
         }
     }
 
     // 只有在路径里带有目录分隔符时才检查文件是否存在；
     // 只写 "ffmpeg" 的情况交给系统按 PATH 查找。
-    const std::filesystem::path ffmpegPath(config.ffmpegPath);
-    if (ffmpegPath.has_parent_path() && !std::filesystem::exists(ffmpegPath)) {
-        std::cerr << "[VideoWriter] 找不到 ffmpeg：" << ffmpegPath.string()
+    if (config.ffmpegPath.find_first_of("/\\:") != std::string::npos &&
+        GetFileAttributesA(config.ffmpegPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        std::cerr << "[VideoWriter] 找不到 ffmpeg：" << config.ffmpegPath
                   << "\n请把 ffmpeg.exe 放到该路径，或通过 --ffmpeg 指定可执行文件。" << std::endl;
         return false;
     }
@@ -83,8 +103,12 @@ bool VideoWriter::open() {
     // -f rawvideo 表示从 stdin 读取未压缩帧；
     // -pix_fmt bgr24 与 TGAImage 的内存布局（B、G、R）完全一致；
     // -r 指定输入帧率，输出时长由写入的总帧数决定。
+    // CreateProcess 只把反斜杠当作路径分隔符：相对路径里的 "/" 会被当成文件名，
+    // 导致找不到 ffmpeg.exe（错误码 2），所以先统一转成反斜杠。
+    std::string ffmpegPath = config.ffmpegPath;
+    std::replace(ffmpegPath.begin(), ffmpegPath.end(), '/', '\\');
     std::string command =
-        quote(config.ffmpegPath) +
+        quote(ffmpegPath) +
         " -y -loglevel error" +
         " -f rawvideo -pix_fmt bgr24" +
         " -s " + std::to_string(config.width) + "x" + std::to_string(config.height) +

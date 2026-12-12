@@ -13,6 +13,11 @@ struct TGAImage;
 //   只需一个可执行的 ffmpeg.exe，模块内部把原始 BGR 帧写到它的 stdin。
 //
 // 帧率、分辨率、时长都在 Config 里配置；分辨率必须与传入的 TGAImage 一致。
+
+// 递归创建目录（用 Win32 CreateDirectoryA；GCC 8.1 MinGW 的 std::filesystem 不可用）。
+// 目录已存在视为成功。
+bool ensureDirectory(const std::string& path);
+
 class VideoWriter {
 public:
     struct Config {
