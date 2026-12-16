@@ -62,8 +62,9 @@ void SSAO::calculateAO(const mat<4,4,double>& viewMatrix,
                 if (clip.w <= 0) continue;  // 采样点落到相机后方
                 Vec4 ndc = clip / clip.w;
                 Vec2 screen = (viewPortMatrix * ndc).getScreenCoord();
-                // 采样点深度小于该像素记录的可见深度，说明被场景几何遮挡
-                if (ndc.z < gBuffer.getDepth((int)screen.x, (int)screen.y) - kBias) occluded++;
+                // NDC 深度越大越远，采样点落在可见表面后方且深度差超过偏移量时才计入遮挡
+                const double sceneDepth = gBuffer.getDepth((int)screen.x, (int)screen.y);
+                if (ndc.z > sceneDepth + kBias) occluded++;
             }
 
             render.setAO(Vec2(x, y), 1.0 - occluded / (double)kSampleCount);
