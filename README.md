@@ -1,15 +1,39 @@
 # SoftRasterizer
 
-A software rasterizer written from scratch in C++. No OpenGL, no DirectX, no GPU. Every pixel is produced by code in this repository: line drawing, triangle rasterization, depth buffering, perspective-correct interpolation, Phong shading, normal mapping, shadow mapping and SSAO.
+SoftRasterizer is a C++17 renderer that turns OBJ meshes into images entirely on the CPU. It clips triangles in homogeneous coordinates, tests visibility with a depth buffer and interpolates surface attributes with perspective correction. Phong lighting, tangent-space normal maps, shadow maps and screen-space ambient occlusion (SSAO) bring out surface detail and contact shadows.
 
 <p align="center">
-  <img src="docs/stages-demo.gif" alt="SoftRasterizer rendering stages showcase" width="800">
+  <a href="docs/perf/800G.png"><img src="docs/perf/800G.png" width="560" alt="Diablo on a checkerboard floor with normal mapping, cast shadows and filtered ambient occlusion"></a>
+  <br><strong>G · Full render with filtered SSAO / 完整渲染（含 AO 模糊）</strong>
 </p>
 
-<p align="center"><em>From wireframe to SSAO — the whole pipeline is implemented by hand.</em></p>
+### From depth to lighting · 渲染效果对照
 
-<p align="center"><em>The demo code and the videos shown here are on the
-<a href="https://github.com/qyicja-sys/SoftRasterizer/tree/video-display"><code>video-display</code></a> branch.</em></p>
+Each image uses the same camera and light at 800 × 800. Compare the shoulders in C and D, then follow the shadow across the floor in E and the shading around the feet in F. Click any image for the full resolution.
+
+<table>
+<tr>
+  <td align="center" width="33%"><a href="docs/perf/800A.png"><img src="docs/perf/800A.png" alt="A · Depth / 深度"></a><br><strong>A · Depth / 深度</strong></td>
+  <td align="center" width="33%"><a href="docs/perf/800B.png"><img src="docs/perf/800B.png" alt="B · Diffuse texture / 漫反射贴图"></a><br><strong>B · Diffuse texture / 漫反射贴图</strong></td>
+  <td align="center" width="33%"><a href="docs/perf/800C.png"><img src="docs/perf/800C.png" alt="C · Phong / 光照"></a><br><strong>C · Phong / 光照</strong></td>
+</tr>
+<tr>
+  <td align="center" width="33%"><a href="docs/perf/800D.png"><img src="docs/perf/800D.png" alt="D · Normal map / 法线贴图"></a><br><strong>D · Normal map / 法线贴图</strong></td>
+  <td align="center" width="33%"><a href="docs/perf/800E.png"><img src="docs/perf/800E.png" alt="E · Shadow map / 阴影贴图"></a><br><strong>E · Shadow map / 阴影贴图</strong></td>
+  <td align="center" width="33%"><a href="docs/perf/800F.png"><img src="docs/perf/800F.png" alt="F · SSAO / 环境光遮蔽"></a><br><strong>F · SSAO / 环境光遮蔽</strong></td>
+</tr>
+</table>
+
+These stills come from the `codex/render-experiments` branch. The GIF below shows the separate video demos.
+
+<details>
+<summary>Pipeline animation · 渲染阶段动画</summary>
+
+![Wireframe through SSAO](docs/stages-demo.gif)
+
+[Video demo source and clips · 视频演示代码与素材](https://github.com/qyicja-sys/SoftRasterizer/tree/video-display)
+
+</details>
 
 ## Why I built this
 
@@ -19,7 +43,7 @@ So this is a learning project first. It is not optimized for production, and it 
 
 ## Pipeline stages
 
-The renderer is built as a progression of demos, enabled with `--stage`:
+On the `video-display` branch, `--stage` selects one of these demos.
 
 | Stage | Content |
 | --- | --- |
@@ -36,7 +60,7 @@ Stages 3, 4 and 5 have sub-stages (`3.1`–`3.4`, `4.1`–`4.2`, `5.1`–`5.4`) 
 
 ## Build & run
 
-Built with CMake (C++17) and MinGW. The only runtime dependency is a separate `ffmpeg.exe` for video encoding.
+Build with CMake and MinGW (C++17). Only the video demos require FFmpeg.
 
 ```bash
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
@@ -46,9 +70,14 @@ cmake --build build --config Release
 Run from the repository root, because model and output paths are relative:
 
 ```bash
-# Single frame (no arguments): renders out/scene.tga
+mkdir -p out
+# Render a single frame to out/scene.tga
 ./build/bin/SoftRasterizer
+```
 
+The following commands and options apply only to the `video-display` branch.
+
+```bash
 # Render all demo stages to out/stages
 ./build/bin/SoftRasterizer --stage all
 
@@ -86,9 +115,9 @@ To be determined.
 <details>
 <summary><strong>中文说明</strong></summary>
 
-一个用 C++ 从零实现的软件光栅化渲染器。没有 OpenGL，没有 DirectX，也没有 GPU：屏幕上的每个像素都由本仓库的代码计算得出，包括画线、三角形光栅化、深度缓冲、透视校正插值、Phong 着色、法线贴图、阴影贴图和 SSAO。
+SoftRasterizer 是一个用 C++17 编写的 CPU 软件光栅化渲染器。从读取 OBJ 模型到输出 TGA 图像，整个过程都在 CPU 上完成。渲染器先在齐次空间裁剪三角形，通过深度测试确定可见表面，再用透视校正插值计算纹理坐标和法线，最后结合 Phong 光照、切线空间法线贴图、阴影贴图和屏幕空间环境光遮蔽（SSAO）生成画面。
 
-![渲染阶段展示](docs/stages-demo.gif)
+页首七张图来自 `codex/render-experiments` 分支，使用相同的机位、光源和 800 × 800 分辨率。对比 C、D 两图可以观察肩部的法线细节，E 图展示投影，F、G 两图可对比脚边环境光遮蔽在模糊前后的差别。点击图片可查看原图。
 
 演示代码与视频位于 [`video-display`](https://github.com/qyicja-sys/SoftRasterizer/tree/video-display) 分支。
 
@@ -100,7 +129,7 @@ To be determined.
 
 ## 管线阶段
 
-通过 `--stage` 选择要运行的阶段：
+在 `video-display` 分支中，可通过 `--stage` 选择以下演示阶段。
 
 | 阶段 | 内容 |
 | --- | --- |
@@ -127,7 +156,10 @@ cmake --build build --config Release
 请在仓库根目录运行（模型和输出路径都是相对路径）：
 
 ```bash
+mkdir -p out
 ./build/bin/SoftRasterizer              # 无参数：渲染单帧 out/scene.tga
+
+# 以下命令仅适用于 video-display 分支
 ./build/bin/SoftRasterizer --stage all  # 渲染全部演示阶段到 out/stages
 ./build/bin/SoftRasterizer --stage 6 --start 16  # 从第 16 秒继续渲染 SSAO 视频
 ```
