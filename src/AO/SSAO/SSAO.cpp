@@ -1,3 +1,4 @@
+#include "profiler/Profiler.h"
 #include "SSAO.h"
 #include <algorithm>
 #include <cstdlib>
@@ -66,6 +67,7 @@ void SSAO::calculateAO(const mat<4,4,double>& viewMatrix,
             Vec3 T, B;
             buildBasis(N, T, B);
 
+            if constexpr (perf::enabled) perf::stats.samples += kSampleCount;
             double occluded = 0;
             for (int i = 0; i < kSampleCount; i++){
                 Vec3 samplePos = P + (T * kernel[i].x + B * kernel[i].y + N * kernel[i].z) * kRadius;

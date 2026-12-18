@@ -29,8 +29,14 @@ target_include_directories(softrasterizer_core PUBLIC ${PROJECT_SOURCE_DIR}/incl
 target_include_directories(softrasterizer_core PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
 # 6. 添加可执行文件目标
+option(RENDER_BENCH "Build single-thread render benchmark" OFF)
+if(RENDER_BENCH)
+    set(entry src/profiler/benchmark.cpp)
+else()
+    set(entry src/main.cpp)
+endif()
 add_executable(SoftRasterizer
-    src/main.cpp           # 程序入口
+    ${entry}           # 程序入口
     src/model/model.cpp
     src/scene/scene.cpp           # 场景：模型加载与管理
     src/render/render.cpp         # 渲染器：场景的完整绘制流程
@@ -54,6 +60,11 @@ add_executable(SoftRasterizer
     # src/video/videoWriter.cpp  # 暂时不参与构建：GCC 8.1 + mingw-w64 的 <filesystem> 编译不过，
                                  # 且 main.cpp 目前未使用视频输出
 )
+
+if(RENDER_BENCH)
+    target_compile_definitions(SoftRasterizer PRIVATE RENDER_BENCH)
+    set_target_properties(SoftRasterizer PROPERTIES OUTPUT_NAME RenderBench)
+endif()
 
 # 7. 为可执行文件指定私有头文件路径
 #    后续的几何处理、光栅化等模块头文件放在 src 下

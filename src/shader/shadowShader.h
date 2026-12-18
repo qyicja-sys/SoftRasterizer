@@ -3,7 +3,7 @@
 #include "geometry/vec/Vec.h"
 #include "camera/camera.h"
 #include "geometry/matrix/matrix.h"
-#include "buffer/buffer.h"
+
 #include <iostream>
 #include <string>
 #include <vector>
@@ -12,12 +12,14 @@
 
 class ShadowShader : public IShader {
 private:
-    Buffer shadowMap;
+    int shadowWidth = 0;
+    int shadowHeight = 0;
+    std::vector<float> shadowMap; // 光源 NDC 深度映射至 [0, 1]
     const IShader* shader = nullptr;
     const Model &model;
     mat<3,3,double> normalMatrix = model.getNormalMatrix();
     TGAColor color = {};
-    double bias = 0.3;
+    double bias = 0.0035;
 
 public:
     ShadowShader(const Model &model) : IShader(model), model(model) {}
@@ -27,13 +29,15 @@ public:
     void setShadow(const IShader* shadow);
 
     void initShadowMap(int width, int height);
-    // 获取阴影 map
-    Buffer& getShadowMap();
+    int getShadowWidth() const { return shadowWidth; }
+    int getShadowHeight() const { return shadowHeight; }
+    void clearShadowMap();
+    void writeShadowDepth(int x, int y, double ndcZ);
     // 片元坐标转换到光源空间
     Vec4 fragToLightSpace(const Vec4& fragPos) const;
     // 判断当前片元是否处于阴影中
-    bool isInShadow(const Vec4& fragPos);
-    // 设置阴影偏移
+    bool isInShadow(const Vec4& fragPos) const;
+    // 设置 [0, 1] 深度空间中的阴影偏移
     void setBias(double bias);
 
     std::pair<bool,TGAColor> fragment(const Vec3 bar) const;

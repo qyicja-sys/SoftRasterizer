@@ -1,3 +1,4 @@
+#include "profiler/Profiler.h"
 #include "phongShader.h"
 // 成员函数 vertex 需要 rasterize 的完整定义，头文件里只用前向声明避免循环包含
 #include "pipeline/rasterize.h"
@@ -21,7 +22,7 @@ void phongShader::setShadow(const IShader* shadow) {
 Vec3 phongShader::calculateLight(camera& camera, Vec3 normalVec, Vec3 fragmentVec, Vec2 screenPos, bool isShadow){
     // isShadow 为 true 表示被遮挡，此时只保留环境光，不能把它当成“加漫反射”的条件
     double shadowFlag = isShadow ? 1:0;
-    double SSAO = render.getBlur(screenPos);   // 屏幕坐标查 SSAO 模糊图
+    double SSAO = perf::level < 'F' ? 1.0 : perf::level == 'F' ? render.getAO(screenPos) : render.getBlur(screenPos);   // 屏幕坐标查 SSAO 模糊图
 
     normalVec = normalize(normalVec);
 

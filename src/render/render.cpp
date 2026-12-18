@@ -1,3 +1,4 @@
+#include "profiler/Profiler.h"
 #include "render/render.h"
 #include "light/light.h"
 #include "pipeline/clipper.h"
@@ -14,6 +15,7 @@ Render::Render(int width, int height)
     : width(width), height(height), zBuffer(width, height), rasterizer() {}
 
 void Render::render(const Scene& scene, camera& cam, TGAImage& framebuffer) {
+    perf::Timer frame(perf::stats.frame);
     // 每次渲染前清空深度缓冲，并重置深度范围
     zBuffer.clear();
     zBuffer.setNearPlane(std::numeric_limits<float>::max());
@@ -29,20 +31,20 @@ void Render::render(const Scene& scene, camera& cam, TGAImage& framebuffer) {
     // 会把前一个模型写入的深度覆盖掉，后渲染的模型就会盖住先渲染的模型
     rasterizer.rasterizeSetZbuffer(zBuffer);
 
-    // 第一遍：G-Buffer 预渲染。SSAO 需要整屏可见片元的几何信息，
-    // 所以和 shadow map 一样必须先跑完；clear 只对第一个模型为 true
-    bool clearGBuffer = true;
-    for (const Model& model : scene.getModels()) {
-        prepare(model, cam);
-        rasterizer.rasterize_gBufferPass(model, model.getMaterial(), clearGBuffer);
-        clearGBuffer = false;
+    if (perf::level >= 'F') {
+        {
+            perf::Timer geometry(perf::stats.geometry);
+            bool clearGBuffer = true;
+            for (const Model& model : scene.getModels()) {
+                prepare(model, cam);
+                rasterizer.rasterize_gBufferPass(model, model.getMaterial(), clearGBuffer);
+                clearGBuffer = false;
+            }
+        }
+        rasterizer.rasterize_SSAO();
     }
 
-    // 基于完整 G-Buffer 计算 SSAO，结果写进 rasterizer 内部的 renderer；
-    // 正式着色时 phongShader 会从同一份数据读取模糊后的 AO
-    rasterizer.rasterize_SSAO();
-
-    // 第二遍：正式着色
+    perf::Timer color(perf::stats.color);
     for (const Model& model : scene.getModels()) {
         prepare(model, cam);
         draw(model, framebuffer);
@@ -83,8 +85,6 @@ void Render::prepareScene(const Scene& scene) {
     light.initLightView();
 
     // 按场景在光源空间的深度范围收紧投影 near/far。
-    // 默认 0.1~100 范围量化到 8 位深度后，模型与地面的深度差异只剩 1~2 级，
-    // bias 会把所有投影阴影都抹掉。
     double minZ = std::numeric_limits<double>::max();
     double maxZ = 0.0;
     mat<4, 4, double> lightSpace = light.getLightSpaceMatrix();
@@ -107,9 +107,10 @@ void Render::prepareScene(const Scene& scene) {
     rasterizer.rasterizeSetLight(light);
 
     // 阴影深度写入只依赖模型矩阵，不依赖材质，用任意一个模型构造即可
+    if (perf::level < 'E') return;
+    perf::Timer shadow(perf::stats.shadow);
     ShadowShader shadowShader(models.front());
-    shadowShader.initShadowMap(width, height);
-    shadowShader.setBias(2.0); // 抵消 8 位深度量化误差
+    shadowShader.initShadowMap(perf::enabled ? 1024 : width, perf::enabled ? 1024 : height);
     rasterizer.rasterizeSetShadowShader(shadowShader);
 
     // 所有模型依次写入同一张 shadow map，第一个模型清空，后面的模型累积深度
@@ -133,10 +134,12 @@ void Render::prepare(const Model& model, camera& cam) {
 }
 
 void Render::draw(const Model& model, TGAImage& framebuffer) {
-    // 只看数量不够——如果某个字段读错位，数量仍然可能对，但坐标会整体错掉
-    Vec3 firstVert = model.vertV(0);
-    std::cout << "第一个顶点：" << firstVert.x << " " << firstVert.y << " " << firstVert.z << std::endl;
-
+    if constexpr (!perf::enabled) {
+        // 只看数量不够——如果某个字段读错位，数量仍然可能对，但坐标会整体错掉
+        Vec3 firstVert = model.vertV(0);
+        std::cout << "第一个顶点：" << firstVert.x << " " << firstVert.y << " " << firstVert.z << std::endl;
+    }
+    if constexpr (perf::enabled) perf::stats.input += model.nfaces_V();
     // 遍历模型里的每个三角形面
     // face(i) 返回的是 3 个“顶点下标”，不是坐标；
     // 必须再用 vert(下标) 查表，才能拿到真正的 3D 坐标
@@ -167,6 +170,7 @@ void Render::draw(const Model& model, TGAImage& framebuffer) {
         clipPolygon.isClipped(clip);
         vector<vector<Vertex>> ready_rasterize_face = clipPolygon.triangulation();
 
+        if constexpr (perf::enabled) perf::stats.clipped += ready_rasterize_face.empty();
         const Material& modelMaterial = model.getMaterial();
         for (size_t k = 0; k < ready_rasterize_face.size(); k++) {
             rasterizer.rasterize_colorMap(ready_rasterize_face[k], modelMaterial, framebuffer);

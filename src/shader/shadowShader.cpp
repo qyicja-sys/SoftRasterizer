@@ -3,6 +3,8 @@
 ShadowShader& ShadowShader::operator=(const ShadowShader& other) {
     if (this != &other) {
         IShader::operator=(other);      // 先复制基类状态
+        shadowWidth = other.shadowWidth;
+        shadowHeight = other.shadowHeight;
         shadowMap = other.shadowMap;
         shader = other.shader;
         normalMatrix = other.normalMatrix;
@@ -17,12 +19,26 @@ void ShadowShader::setShadow(const IShader* shadow) {
 }
 
 void ShadowShader::initShadowMap(int width, int height) {
-    Buffer Map(width, height);
-    this->shadowMap = Map;
+    shadowWidth = width;
+    shadowHeight = height;
+    shadowMap.assign(width * height, 1.0f);
 }
 
-Buffer& ShadowShader::getShadowMap() {
-    return shadowMap;
+void ShadowShader::clearShadowMap() {
+    std::fill(shadowMap.begin(), shadowMap.end(), 1.0f);
+}
+
+static float shadowDepth(double ndcZ) {
+    return static_cast<float>((ndcZ + 1.0) * 0.5);
+}
+
+void ShadowShader::writeShadowDepth(int x, int y, double ndcZ) {
+    if (x < 0 || x >= shadowWidth || y < 0 || y >= shadowHeight ||
+        ndcZ < -1.0 || ndcZ > 1.0) return;
+
+    // 阴影遍串行写入，保留离光源最近的深度。
+    float& depth = shadowMap[y * shadowWidth + x];
+    depth = std::min(depth, shadowDepth(ndcZ));
 }
 
 void ShadowShader::setBias(double bias) {
@@ -34,24 +50,16 @@ Vec4 ShadowShader::fragToLightSpace(const Vec4& fragPos) const {
     return getLight().getLightSpaceMatrix()*fragPos;
 }
 
-bool ShadowShader::isInShadow(const Vec4& fragPos) {
-    // fragPos 是光源裁剪空间坐标，w <= 0 说明片元在光源背后，不参与阴影判断
-    if(fragPos.w <= 0){
+bool ShadowShader::isInShadow(const Vec4& fragPos) const {
+    if (fragPos.w <= 0) return false;
+    const Vec3 ndc = fragPos.xyz();
+    if (std::abs(ndc.x) > 1 || std::abs(ndc.y) > 1 || std::abs(ndc.z) > 1)
         return false;
-    }
-    // Vec4::xyz() 内部已除以 w，直接得到 NDC，不能再除一次
-    Vec3 lightNdc = fragPos.xyz();
-    // NDC [-1,1] 转到 shadow map 的像素坐标，图像 y 向下需要翻转
-    int x = static_cast<int>((lightNdc.x+1)/2 * shadowMap.getWidth());
-    int y = static_cast<int>((1-lightNdc.y)/2 * shadowMap.getHeight());
-    unsigned char z = static_cast < unsigned char >(
-        std:: clamp ((lightNdc.z + 1.0 ) * 0.5 * 254.0 , 0.0 , 254.0 ));
-    // 只读比较：shadow map 里已有更近的片元，说明当前片元被遮挡。
-    // 加 bias 抵消 8 位深度量化误差，避免曲面出现自阴影（shadow acne）
-    if(z > shadowMap.get(x, y) + bias){
-        return true;
-    }
-    return false;
+
+    const int x = static_cast<int>((ndc.x + 1.0) * 0.5 * shadowWidth);
+    const int y = static_cast<int>((1.0 - ndc.y) * 0.5 * shadowHeight);
+    if (x >= shadowWidth || y >= shadowHeight) return false;
+    return shadowDepth(ndc.z) > shadowMap[y * shadowWidth + x] + bias;
 }
 
 std::pair<bool, TGAColor> ShadowShader::fragment(const Vec3 bar) const {

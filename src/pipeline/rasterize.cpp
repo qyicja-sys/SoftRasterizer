@@ -1,3 +1,4 @@
+#include "profiler/Profiler.h"
 #include "rasterize.h"
 #include "AO/SSAO/SSAO.h"
 #include "geometry/matrix/matrix.h"
@@ -162,16 +163,15 @@ mat<4,4,double> rasterize::getModelViewMatrix() const{
 
 // 光源视角光栅化一遍模型，只写深度，供主渲染判断阴影
 void rasterize::rasterize_shadowMap(const Model& model, bool clear){
-    Buffer& shadowMap = sShader.getShadowMap();
     // 多模型共用同一张 shadow map 时，只有第一个模型清空，后面的模型累积深度
     if (clear){
-        shadowMap.clear();
+        sShader.clearShadowMap();
     }
 
     mat<4,4,double> lightSpace = light.getLightSpaceMatrix();
     mat<4,4,double> modelMatrix = model.getModelMatrix();
-    int shadowWidth = shadowMap.getWidth();
-    int shadowHeight = shadowMap.getHeight();
+    int shadowWidth = sShader.getShadowWidth();
+    int shadowHeight = sShader.getShadowHeight();
 
     for (int i = 0; i < model.nfaces_V(); i++){
         const std::array<int,3> modelFace = model.faceVert(i);
@@ -215,17 +215,16 @@ void rasterize::rasterize_shadowMap(const Model& model, bool clear){
         // shadow map 整张图只需写一次深度，这里串行处理已经足够快
         for (int x = minx; x <= maxx; x++){
             for (int y = miny; y <= maxy; y++){
-                double alpha = signed_triangle_area(x, y, screen[1].x, screen[1].y, screen[2].x, screen[2].y) / triangle_area;
-                double beta  = signed_triangle_area(x, y, screen[2].x, screen[2].y, screen[0].x, screen[0].y) / triangle_area;
-                double gamma = signed_triangle_area(x, y, screen[0].x, screen[0].y, screen[1].x, screen[1].y) / triangle_area;
+                // 采样时向下取整选取纹素，写入时在纹素中心计算深度。
+                double alpha = signed_triangle_area(x + 0.5, y + 0.5, screen[1].x, screen[1].y, screen[2].x, screen[2].y) / triangle_area;
+                double beta  = signed_triangle_area(x + 0.5, y + 0.5, screen[2].x, screen[2].y, screen[0].x, screen[0].y) / triangle_area;
+                double gamma = signed_triangle_area(x + 0.5, y + 0.5, screen[0].x, screen[0].y, screen[1].x, screen[1].y) / triangle_area;
                 if (alpha < 0 || beta < 0 || gamma < 0) continue;
 
                 // NDC z 与 1/w 一样在屏幕空间是线性的，直接用屏幕重心插值即可。
                 // 若再套一层透视校正，得到的深度会整体偏近，大平面（如地面）会整片自阴影。
                 double zNdc = alpha * ndcZ[0] + beta * ndcZ[1] + gamma * ndcZ[2];
-                unsigned char z = static_cast < unsigned char >(
-                    std:: clamp ((zNdc + 1.0 ) * 0.5 * 254.0 , 0.0 , 254.0 ));
-                shadowMap.testAndSet(x, y, z);
+                sShader.writeShadowDepth(x, y, zNdc);
             }
         }
     }
@@ -355,9 +354,18 @@ void rasterize::rasterize_SSAO(){
     if (width <= 0 || height <= 0) return;
 
     // 复用 SSAO 类：G-Buffer 与本管线共用，矩阵与 G-Buffer 使用同一套
-    SSAO ssao(renderT, gBuffer, width, height);
-    ssao.calculateAO(viewMatrix, TGAperspective.getPerspectiveMatrix(), TGAviewPort.getViewPortMatrix());
-    ssao.GaussianBlur();
+    SSAO ssao = [&] {
+        perf::Timer timer(perf::stats.ao);
+        return SSAO(renderT, gBuffer, width, height);
+    }();
+    {
+        perf::Timer timer(perf::stats.ao);
+        ssao.calculateAO(viewMatrix, TGAperspective.getPerspectiveMatrix(), TGAviewPort.getViewPortMatrix());
+    }
+    if (perf::level >= 'G') {
+        perf::Timer timer(perf::stats.blur);
+        ssao.GaussianBlur();
+    }
 }
 
 renderer& rasterize::getRenderer(){
@@ -384,7 +392,11 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
     mat<3,3> ABC = {{ {screen[0].x, screen[0].y, 1.}, {screen[1].x, screen[1].y, 1.}, {screen[2].x, screen[2].y, 1.} }};
     // 背面剔除：屏幕 y 轴向下，模型正面在屏幕上呈顺时针，对应 determinant < 0，
     // determinant > 0 的是背面，直接丢弃。
-    if (ABC.determinant() > -1) return;
+    if (ABC.determinant() > -1) {
+        if constexpr (perf::enabled) ++perf::stats.culled;
+        return;
+    }
+    if constexpr (perf::enabled) ++perf::stats.rasterized;
 
     // 统一绕向：交换 s1、s2 后，正面三角形在屏幕空间变为逆时针（内部点 E > 0），
     // insideEdge 的 E > 0 判断和 top-left 规则才能对正面生效。
@@ -413,7 +425,15 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
             bool flag = insideEdge(E0, istopleft1) &&
             insideEdge(E1, istopleft2) &&
             insideEdge(E2, istopleft3);
+            if constexpr (perf::enabled) ++perf::stats.tested;
             if (!flag) continue;
+            if constexpr (perf::enabled) {
+                if (x < 0 || y < 0 || x >= zBuffer.getWidth() || y >= zBuffer.getHeight()) {
+                    ++perf::stats.offscreen;
+                    continue;
+                }
+                ++perf::stats.covered;
+            }
 
             double alpha = signed_triangle_area(x, y, screen[1].x, screen[1].y, screen[2].x, screen[2].y) / triangle_area;
             double beta = signed_triangle_area(x, y, screen[2].x, screen[2].y, screen[0].x, screen[0].y) / triangle_area;
@@ -428,11 +448,30 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
             double ndcZ = A + B * invW;
             unsigned char z = static_cast < unsigned char >(
                 std:: clamp ((ndcZ + 1.0 ) * 0.5 * 254.0 , 0.0 , 254.0 ));
-            if(!zBuffer.testAndSet(x, y, z)) continue;
+            const bool fresh = perf::enabled && zBuffer.get(x, y) == 255;
+            if (!zBuffer.testAndSet(x, y, z)) {
+                if constexpr (perf::enabled) ++perf::stats.rejected;
+                continue;
+            }
+            if constexpr (perf::enabled) {
+                perf::stats.valid += fresh;
+                if (perf::level == 'A') {
+                    framebuffer.set(x, y, TGAColor{z, z, z, 255});
+                    continue;
+                }
+                ++perf::stats.shaded;
+            }
 
             auto [discard, color] = pShader.fragment(bc);
             if (discard) continue;
 
+            Vec2 fragTextureUV = (alpha * frag_uv[0] / w[0]
+                                + beta * frag_uv[1] / w[1]
+                                + gamma * frag_uv[2] / w[2]) / invW;
+            if (perf::level == 'B') {
+                framebuffer.set(x, y, material.getDiffuseMap().sample(fragTextureUV));
+                continue;
+            }
             // 可见片元的世界坐标由 GBuffer 用恢复矩阵从屏幕坐标 + NDC 深度重建
             gBuffer.setPosition(x, y, ndcZ);
             Vec3 fragWorld = gBuffer.getPosition(x, y);
@@ -441,17 +480,13 @@ void rasterize::rasterize_colorMap(const vector<Vertex>& clip, const Material& m
             Vec3 Np = normalize ((alpha * frag_n[ 0 ] / w[ 0 ]
                                 + beta  * frag_n[ 1 ] / w[ 1 ]
                                 + gamma * frag_n[ 2 ] / w[ 2 ]) / invW);
-            // 纹理坐标也顺便做透视校正（顶点顺序与上面 frag_uv 的交换保持一致）
-            Vec2 fragTextureUV = (alpha * frag_uv[0] / w[0]
-                                + beta  * frag_uv[1] / w[1]
-                                + gamma * frag_uv[2] / w[2]) / invW;
+
 
             Vec4 fragPos = {fragWorld.x, fragWorld.y, fragWorld.z, 1.0};
-            Vec4 fragToLight = sShader.fragToLightSpace(fragPos);
-            bool isShadow = sShader.isInShadow(fragToLight);
+            bool isShadow = perf::level >= 'E' && sShader.isInShadow(sShader.fragToLightSpace(fragPos));
             
             // 用法线贴图计算扰动后的世界空间法线，颜色贴图仅用于取色
-            Vec3 fragNormal = material.getNormalMap().calculateNormal(clip, Np, fragTextureUV);
+            Vec3 fragNormal = perf::level >= 'D' ? material.getNormalMap().calculateNormal(clip, Np, fragTextureUV) : Np;
             // 记录最终可见片元的几何属性，供后续屏幕空间效果（如 SSAO）使用
             gBuffer.setNormal(x, y, fragNormal);
             gBuffer.setDepth(x, y, ndcZ);
