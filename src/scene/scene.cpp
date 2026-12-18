@@ -38,7 +38,7 @@ void Scene::loadModel(const std::string& path, Vec3 position, Vec3 rotation, Vec
     model.setModelMatrix(position, rotation, scale);
     model.setNormalMatrix();
 
-    // 按 OBJ 路径寻找同名贴图；缺失时保留空贴图，由 Texture 采样返回白色
+    // 漫反射贴图缺失时，Texture::sample 返回白色
     Material material;
 
     std::string diffusePath = findTexture(path, "_diffuse.tga");
@@ -49,11 +49,8 @@ void Scene::loadModel(const std::string& path, Vec3 position, Vec3 rotation, Vec
         }
     }
 
-    // 优先使用物体空间法线贴图，没有时回退到切线空间法线贴图
-    std::string normalPath = findTexture(path, "_nm.tga");
-    if (normalPath.empty()) {
-        normalPath = findTexture(path, "_nm_tangent.tga");
-    }
+    // TBN 变换只接受切线空间法线，缺图时 calculateNormal 保留插值法线
+    const std::string normalPath = findTexture(path, "_nm_tangent.tga");
     if (!normalPath.empty()) {
         Texture normalTexture;
         if (normalTexture.load(normalPath)) {

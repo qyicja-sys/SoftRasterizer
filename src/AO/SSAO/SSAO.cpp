@@ -8,6 +8,17 @@ constexpr double kRadius = 0.5;   // 世界空间采样半径
 constexpr double kBias = 0.02;    // NDC 深度比较偏移，抑制自遮挡
 }
 
+double SSAO::smoothstep(double edge0, double edge1, double x)
+{
+    double t = std::clamp(
+        (x - edge0) / (edge1 - edge0),
+        0.0,
+        1.0
+    );
+
+    return t * t * (3.0 - 2.0 * t);
+}
+
 SSAO::SSAO(renderer& render, GBuffer& gBuffer, int width, int height)
     : width(width), height(height), render(render), gBuffer(gBuffer){
     // 半球采样核只生成一次：方向随机，长度随 i 增大逐渐靠近片元
@@ -55,7 +66,7 @@ void SSAO::calculateAO(const mat<4,4,double>& viewMatrix,
             Vec3 T, B;
             buildBasis(N, T, B);
 
-            int occluded = 0;
+            double occluded = 0;
             for (int i = 0; i < kSampleCount; i++){
                 Vec3 samplePos = P + (T * kernel[i].x + B * kernel[i].y + N * kernel[i].z) * kRadius;
                 Vec4 clip = projectionMatrix * (viewMatrix * samplePos.toVec4());
@@ -64,7 +75,14 @@ void SSAO::calculateAO(const mat<4,4,double>& viewMatrix,
                 Vec2 screen = (viewPortMatrix * ndc).getScreenCoord();
                 // NDC 深度越大越远，采样点落在可见表面后方且深度差超过偏移量时才计入遮挡
                 const double sceneDepth = gBuffer.getDepth((int)screen.x, (int)screen.y);
-                if (ndc.z > sceneDepth + kBias) occluded++;
+                Vec3 scenePos = gBuffer.getPosition((int)screen.x, (int)screen.y);
+                double distance = (P - scenePos).magnitude();
+                double rangeCheck = smoothstep(
+                    0.0,
+                    1.0,
+                    kRadius / std::max(distance, 1e-6)
+                );
+                if (ndc.z > sceneDepth + kBias) occluded+=rangeCheck;
             }
 
             render.setAO(Vec2(x, y), 1.0 - occluded / (double)kSampleCount);

@@ -23,7 +23,6 @@ Vec3 phongShader::calculateLight(camera& camera, Vec3 normalVec, Vec3 fragmentVe
     double shadowFlag = isShadow ? 1:0;
     double SSAO = render.getBlur(screenPos);   // 屏幕坐标查 SSAO 模糊图
 
-    normalVec = normalMatrix * normalVec;
     normalVec = normalize(normalVec);
 
     const Material_model& material = model.getMaterial_model();

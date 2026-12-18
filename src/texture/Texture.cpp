@@ -42,7 +42,7 @@ TGAColor Texture::sample(const Vec2& uv) const {
 }
 
 Vec3 Texture::calculateNormal(const std::vector<Vertex>& clip, const Vec3& fragNormal, const Vec2& fragUV) const {
-    if (clip.size() != 3) {
+    if (clip.size() != 3 || width <= 0 || height <= 0) {
         return fragNormal;
     }
 
@@ -51,7 +51,7 @@ Vec3 Texture::calculateNormal(const std::vector<Vertex>& clip, const Vec3& fragN
                          clip[0].textureUV, clip[1].textureUV, clip[2].textureUV,
                          fragNormal);
     if (!tangent.valid) {
-        return Vec3(0.0, 0.0, 0.0);
+        return fragNormal;
     }
 
     // 这里必须用片元的纹理坐标采样法线贴图，不能用屏幕像素坐标

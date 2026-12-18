@@ -16,6 +16,7 @@ class SSAO{
 
         // 由世界法线构造正交基，把采样核从切线空间转到世界空间
         void buildBasis(const Vec3& normal, Vec3& T, Vec3& B) const;
+        double smoothstep(double edge0, double edge1, double x);
 
     public:
         SSAO(renderer& render, GBuffer& gBuffer, int width, int height);
